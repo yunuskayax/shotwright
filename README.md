@@ -4,7 +4,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 
 **Website:** [shotwright.dev](https://shotwright.dev)
 
-> **Status:** early development. Region capture works; the editor and video recording are next.
+> **Status:** early development. Region capture and the editor work; window capture and video recording are next.
 
 ## What works today
 
@@ -12,8 +12,22 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - every monitor is frozen while you select, so menus and tooltips stay put
   - magnifier with pixel coordinates, crosshair guides and a live size label
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
-- The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`
-- **Library** of recent captures: open, show in folder
+- The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`, then opens in the editor
+- **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, numbered steps, blur/pixelate and crop
+  - select, move and resize annotations; colours and sizes; undo/redo
+  - every change is **copied to the clipboard automatically** and saved
+  - annotations stay editable: the original image and the annotation layer are kept in `Pictures/Shotwright/.shotwright`
+- **Library** of captures: edit, copy, show in folder
+
+### Editor shortcuts
+
+| Key | Action |
+|---|---|
+| <kbd>V</kbd> <kbd>A</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>P</kbd> <kbd>H</kbd> <kbd>T</kbd> <kbd>N</kbd> <kbd>B</kbd> <kbd>C</kbd> | Select, arrow, rectangle, ellipse, line, pen, highlighter, text, step, blur, crop |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo / redo |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the result |
+| <kbd>Delete</kbd> | Delete the selected annotation |
+| <kbd>Enter</kbd> / <kbd>Esc</kbd> | Apply / cancel crop |
 
 ## Planned features
 
@@ -40,7 +54,7 @@ Windows is the first target; macOS and Linux will follow.
 
 ## Roadmap
 
-1. **Capture + editor:** ~~region capture, hotkey, copy and save~~ ✓, window capture, tray icon, annotation editor
+1. **Capture + editor:** ~~region capture, hotkey, copy and save, annotation editor~~ ✓, window capture, tray icon
 2. **Library:** history, tags, search, drag and drop
 3. **Video:** screen recording with audio, MP4/GIF export, trimming
 4. **Advanced:** scrolling capture, OCR, styles, upload targets

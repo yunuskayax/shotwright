@@ -1,0 +1,242 @@
+.editor {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 56px 1fr;
+  background: var(--bg);
+}
+
+.ed-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.ed-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ed-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ed-dims {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-history {
+  display: flex;
+  gap: 2px;
+  margin-left: 16px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+.ed-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.chip.ok {
+  color: var(--ok);
+  background: rgba(60, 207, 142, 0.1);
+}
+
+.chip.error {
+  color: var(--danger);
+  background: rgba(255, 95, 95, 0.1);
+}
+
+.ed-body {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  min-height: 0;
+}
+
+.ed-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0;
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.tool:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.tool.active {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 4px 14px rgba(255, 90, 54, 0.35);
+}
+
+.tool:nth-child(1) {
+  margin-bottom: 6px;
+}
+
+.tool:last-child {
+  margin-top: 6px;
+}
+
+.ed-canvas {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 56px;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.05) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--bg);
+}
+
+.stage-wrap {
+  position: relative;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 18px 50px rgba(0, 0, 0, 0.55);
+  background: repeating-conic-gradient(#202126 0 25%, #1a1b1f 0 50%) 0 0 / 16px 16px;
+}
+
+.ed-msg {
+  color: var(--muted);
+}
+
+.text-input {
+  position: absolute;
+  min-width: 60px;
+  padding: 0;
+  margin: 0;
+  border: 1px dashed rgba(255, 255, 255, 0.6);
+  outline: none;
+  background: rgba(0, 0, 0, 0.25);
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.2;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  field-sizing: content;
+}
+
+.float-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border-2);
+  background: rgba(27, 28, 33, 0.92);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+
+.float-bar .muted {
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatches,
+.widths {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.swatch:hover {
+  transform: scale(1.12);
+}
+
+.swatch.active {
+  box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 4px var(--text);
+}
+
+.divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-2);
+}
+
+.width {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.width span {
+  display: block;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.width:hover {
+  background: var(--surface-2);
+}
+
+.width.active {
+  background: var(--surface-2);
+}
+
+.width.active span {
+  background: var(--text);
+}

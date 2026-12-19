@@ -47,6 +47,40 @@ fn list_captures(app: AppHandle) -> Result<Vec<CaptureItem>, String> {
     capture::list(&app, 200)
 }
 
+/// Saves an edited capture. The body is the PNG; the `x-file-name` header
+/// (URI-encoded) names the capture. Also copies the result to the clipboard.
+#[tauri::command]
+fn save_edited(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<CaptureItem, String> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("Expected PNG bytes".into());
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Missing x-file-name header")?;
+    let name = percent_encoding::percent_decode_str(name).decode_utf8_lossy();
+    capture::save_edited(&app, &name, png)
+}
+
+/// Stores the editable annotation layer of a capture.
+#[tauri::command]
+fn save_doc(app: AppHandle, file_name: String, doc: String) -> Result<(), String> {
+    capture::save_doc(&app, &file_name, &doc)
+}
+
+/// Returns the editable annotation layer of a capture, if any.
+#[tauri::command]
+fn load_doc(app: AppHandle, file_name: String) -> Result<Option<String>, String> {
+    capture::load_doc(&app, &file_name)
+}
+
+/// Copies a saved capture to the clipboard.
+#[tauri::command]
+fn copy_capture(app: AppHandle, file_name: String) -> Result<(), String> {
+    capture::copy_capture(&app, &file_name)
+}
+
 /// Opens a saved capture in the default image viewer.
 #[tauri::command]
 fn open_capture(app: AppHandle, file_name: String) -> Result<(), String> {
@@ -95,6 +129,10 @@ pub fn run() {
             open_capture,
             reveal_capture,
             open_captures_folder,
+            save_edited,
+            save_doc,
+            load_doc,
+            copy_capture,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Shotwright");

@@ -170,9 +170,16 @@ pub fn finish<R: Runtime>(
     let cropped = imageops::crop_imm(img, x, y, width, height).to_image();
 
     let result = save_and_copy(app, &cropped);
-    show_main_if(app, session.main_was_visible);
-    let item = result?;
+    let item = match result {
+        Ok(item) => item,
+        Err(e) => {
+            show_main_if(app, session.main_was_visible);
+            return Err(e);
+        }
+    };
+    // The main window opens the new capture in the editor.
     let _ = app.emit("capture-saved", &item);
+    show_main_if(app, true);
     Ok(item)
 }
 
@@ -231,8 +238,81 @@ pub fn capture_path<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<P
     Ok(captures_dir(app)?.join(file_name))
 }
 
-/// Serves `frozen/<index>` (the frozen monitor image) and `capture/<file>`
-/// (a saved capture) to the webviews.
+/// Hidden folder next to the captures that keeps the untouched original of
+/// every edited capture and its editable annotation layer.
+fn meta_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let dir = captures_dir(app)?.join(".shotwright");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// The unedited image of a capture: the saved original if it was edited,
+/// otherwise the capture itself.
+pub fn original_path<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<PathBuf, String> {
+    let capture = capture_path(app, file_name)?;
+    let original = meta_dir(app)?.join(format!("{file_name}.orig.png"));
+    Ok(if original.exists() { original } else { capture })
+}
+
+/// Saves an edited capture (PNG bytes from the editor), keeping the original
+/// the first time, and copies the result to the clipboard.
+pub fn save_edited<R: Runtime>(
+    app: &AppHandle<R>,
+    file_name: &str,
+    png: &[u8],
+) -> Result<CaptureItem, String> {
+    let path = capture_path(app, file_name)?;
+    if !path.exists() {
+        return Err("Capture not found".into());
+    }
+    let original = meta_dir(app)?.join(format!("{file_name}.orig.png"));
+    if !original.exists() {
+        std::fs::copy(&path, &original).map_err(|e| e.to_string())?;
+    }
+
+    let img = xcap::image::load_from_memory(png)
+        .map_err(|e| e.to_string())?
+        .to_rgba8();
+    copy_rgba(app, &img)?;
+    std::fs::write(&path, png).map_err(|e| e.to_string())?;
+
+    Ok(CaptureItem {
+        file_name: file_name.to_string(),
+        path: path.to_string_lossy().into_owned(),
+        width: img.width(),
+        height: img.height(),
+        created_ms: chrono::Local::now().timestamp_millis() as u64,
+    })
+}
+
+/// Stores the editor's annotation layer (JSON) for a capture.
+pub fn save_doc<R: Runtime>(app: &AppHandle<R>, file_name: &str, doc: &str) -> Result<(), String> {
+    capture_path(app, file_name)?; // validates the name
+    let path = meta_dir(app)?.join(format!("{file_name}.json"));
+    std::fs::write(path, doc).map_err(|e| e.to_string())
+}
+
+/// Reads the editor's annotation layer for a capture, if it has one.
+pub fn load_doc<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<Option<String>, String> {
+    capture_path(app, file_name)?;
+    let path = meta_dir(app)?.join(format!("{file_name}.json"));
+    Ok(std::fs::read_to_string(path).ok())
+}
+
+/// Copies a saved capture to the clipboard.
+pub fn copy_capture<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<(), String> {
+    let path = capture_path(app, file_name)?;
+    let img = xcap::image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    copy_rgba(app, &img)
+}
+
+fn copy_rgba<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<(), String> {
+    let clip = Image::new(img.as_raw(), img.width(), img.height());
+    app.clipboard().write_image(&clip).map_err(|e| e.to_string())
+}
+
+/// Serves `frozen/<index>` (the frozen monitor image), `capture/<file>` (a
+/// saved capture) and `original/<file>` (its unedited image) to the webviews.
 pub fn handle_protocol<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
     request: Request<Vec<u8>>,
@@ -246,6 +326,11 @@ pub fn handle_protocol<R: Runtime>(
             .into_owned();
         let response = match path.split_once('/') {
             Some(("frozen", index)) => serve_frozen(&app, index),
+            Some(("original", name)) => original_path(&app, name)
+                .ok()
+                .and_then(|p| std::fs::read(p).ok())
+                .map(png_response)
+                .unwrap_or_else(not_found),
             Some(("capture", name)) => capture_path(&app, name)
                 .ok()
                 .and_then(|p| std::fs::read(p).ok())
@@ -299,8 +384,7 @@ fn save_and_copy<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<Capt
     let (width, height) = (img.width(), img.height());
 
     // Clipboard first: it is what the user is waiting for.
-    let clip = Image::new(img.as_raw(), width, height);
-    if let Err(e) = app.clipboard().write_image(&clip) {
+    if let Err(e) = copy_rgba(app, img) {
         eprintln!("clipboard: {e}");
     }
 

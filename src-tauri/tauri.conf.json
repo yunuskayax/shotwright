@@ -13,11 +13,11 @@
     "windows": [
       {
         "title": "Shotwright",
-        "width": 1100,
-        "height": 720,
+        "width": 1280,
+        "height": 820,
         "label": "main",
-        "minWidth": 800,
-        "minHeight": 520,
+        "minWidth": 960,
+        "minHeight": 620,
         "center": true
       }
     ],
