@@ -30,7 +30,8 @@ jobs:
         run: npm run build
 
       - name: Build app and installer
-        run: npm run tauri build -- --bundles nsis
+        # Updater signatures are only made by the release workflow.
+        run: npm run tauri build -- --bundles nsis --config src-tauri/tauri.ci.conf.json
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4

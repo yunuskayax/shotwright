@@ -16,6 +16,11 @@ export const captureUrl = (item: CaptureItem) =>
 export const originalUrl = (fileName: string) =>
   convertFileSrc(`original/${fileName}`, "shot") + `?v=${Date.now()}`;
 
+/** An image placed into a capture in the editor. */
+export type Asset = { id: string; width: number; height: number };
+
+export const assetUrl = (id: string) => convertFileSrc(`asset/${id}`, "shot");
+
 export const api = {
   version: () => invoke<string>("app_version"),
   startCapture: () => invoke<void>("start_capture"),
@@ -26,15 +31,17 @@ export const api = {
   openFolder: () => invoke<void>("open_captures_folder"),
   loadDoc: (fileName: string) => invoke<string | null>("load_doc", { fileName }),
   saveDoc: (fileName: string, doc: string) => invoke<void>("save_doc", { fileName, doc }),
-  /** Saves edited PNG bytes over the capture and copies them to the clipboard. */
-  saveEdited: (fileName: string, png: Uint8Array) =>
+  /** Saves edited PNG bytes over the capture, and copies them if asked. */
+  saveEdited: (fileName: string, png: Uint8Array, copy: boolean) =>
     invoke<CaptureItem>("save_edited", png, {
-      headers: { "x-file-name": encodeURIComponent(fileName) },
+      headers: { "x-file-name": encodeURIComponent(fileName), "x-copy": copy ? "1" : "0" },
     }),
+  saveAsset: (bytes: Uint8Array) => invoke<Asset>("save_asset", bytes),
+  assetFromClipboard: () => invoke<Asset>("asset_from_clipboard"),
 };
 
-export function formatTime(ms: number) {
-  return new Date(ms).toLocaleString(undefined, {
+export function formatTime(ms: number, locale?: string) {
+  return new Date(ms).toLocaleString(locale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",

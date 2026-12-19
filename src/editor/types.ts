@@ -7,6 +7,7 @@ export type Tool =
   | "pen"
   | "highlight"
   | "text"
+  | "callout"
   | "step"
   | "blur"
   | "crop";
@@ -21,7 +22,19 @@ export type StrokeShape = Base & { type: "pen" | "highlight"; points: number[] }
 export type TextShape = Base & { type: "text"; x: number; y: number; text: string };
 export type StepShape = Base & { type: "step"; x: number; y: number; n: number };
 
-export type Shape = LineShape | BoxShape | StrokeShape | TextShape | StepShape;
+/** Speech bubble: a box with text and a tail pointing at (tx, ty). */
+export type CalloutShape = Base & { type: "callout"; tx: number; ty: number; text: string } & Rect;
+/** A picture placed on top of the capture (from a file or the clipboard). */
+export type ImageShape = Base & { type: "image"; asset: string } & Rect;
+
+export type Shape =
+  | LineShape
+  | BoxShape
+  | StrokeShape
+  | TextShape
+  | StepShape
+  | CalloutShape
+  | ImageShape;
 
 /** Everything the user did to a capture; saved next to it so it stays editable. */
 export type Doc = { version: 1; shapes: Shape[]; crop: Rect | null };
@@ -71,3 +84,16 @@ export function clampRect(r: Rect, w: number, h: number): Rect {
     h: Math.round(Math.max(1, Math.min(r.h, h - y))),
   };
 }
+
+/** Readable text colour on top of a fill colour. */
+export function contrastText(hex: string): string {
+  const v = hex.replace("#", "");
+  const n = parseInt(v.length === 3 ? v.replace(/./g, "$&$&") : v, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#111111" : "#ffffff";
+}
+
+export const calloutFont = (width: number) => 17 + width * 2.5;
+export const CALLOUT_PAD = 12;

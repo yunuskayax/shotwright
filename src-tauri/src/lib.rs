@@ -1,19 +1,32 @@
 //! Shotwright — Rust side of the app.
 
 mod capture;
+mod settings;
+mod tray;
 
-use capture::{CaptureItem, CaptureState};
-use tauri::AppHandle;
+use capture::{Asset, CaptureItem, CaptureState};
+use settings::{Settings, SettingsState};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
-/// Global shortcut for a region capture.
-#[cfg(desktop)]
-const REGION_SHORTCUT: &str = "CommandOrControl+PrintScreen";
+/// Started by Windows at login: stay in the tray.
+const HIDDEN_ARG: &str = "--hidden";
+
+// ---------------------------------------------------------------------------
+// Commands
 
 /// Returns the app version so the UI can show it.
 #[tauri::command]
 fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+/// The operating system's language, e.g. `tr-TR`.
+#[tauri::command]
+fn system_locale() -> String {
+    sys_locale::get_locale().unwrap_or_else(|| "en-US".into())
 }
 
 /// Freezes the screens and opens the region selection overlay.
@@ -44,23 +57,41 @@ fn cancel_capture(app: AppHandle) {
 /// Saved captures, newest first.
 #[tauri::command]
 fn list_captures(app: AppHandle) -> Result<Vec<CaptureItem>, String> {
-    capture::list(&app, 200)
+    capture::list(&app, 500)
 }
 
 /// Saves an edited capture. The body is the PNG; the `x-file-name` header
-/// (URI-encoded) names the capture. Also copies the result to the clipboard.
+/// (URI-encoded) names the capture and `x-copy: 1` also copies it.
 #[tauri::command]
 fn save_edited(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<CaptureItem, String> {
     let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
         return Err("Expected PNG bytes".into());
     };
-    let name = request
-        .headers()
-        .get("x-file-name")
-        .and_then(|v| v.to_str().ok())
-        .ok_or("Missing x-file-name header")?;
-    let name = percent_encoding::percent_decode_str(name).decode_utf8_lossy();
-    capture::save_edited(&app, &name, png)
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| percent_encoding::percent_decode_str(v).decode_utf8_lossy().into_owned())
+    };
+    let name = header("x-file-name").ok_or("Missing x-file-name header")?;
+    let copy = header("x-copy").is_some_and(|v| v == "1");
+    capture::save_edited(&app, &name, png, copy)
+}
+
+/// Stores an image file's bytes for use in the editor.
+#[tauri::command]
+fn save_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Asset, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected image bytes".into());
+    };
+    capture::save_asset(&app, bytes)
+}
+
+/// Stores the clipboard image for use in the editor.
+#[tauri::command]
+fn asset_from_clipboard(app: AppHandle) -> Result<Asset, String> {
+    capture::asset_from_clipboard(&app)
 }
 
 /// Stores the editable annotation layer of a capture.
@@ -108,20 +139,144 @@ fn open_captures_folder(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Current settings, plus the default captures folder for display.
+#[tauri::command]
+fn get_settings(app: AppHandle) -> serde_json::Value {
+    let mut v = serde_json::to_value(settings::get(&app)).unwrap_or_default();
+    if let Ok(dir) = capture::default_captures_dir(&app) {
+        v["defaultSaveDir"] = dir.to_string_lossy().into_owned().into();
+    }
+    v
+}
+
+/// Validates, applies and stores new settings. Returns what was stored.
+#[tauri::command]
+fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
+    let old = settings::get(&app);
+    let mut new = settings;
+
+    if new.region_hotkey.trim().is_empty() {
+        new.region_hotkey = settings::DEFAULT_REGION_HOTKEY.into();
+    }
+    if new.region_hotkey != old.region_hotkey {
+        register_hotkey(&app, &new.region_hotkey).map_err(|e| {
+            // Put the old one back so capture keeps working.
+            let _ = register_hotkey(&app, &old.region_hotkey);
+            format!("This shortcut cannot be used: {e}")
+        })?;
+    }
+
+    if let Some(dir) = new.save_dir.as_deref().filter(|d| !d.trim().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Cannot use this folder: {e}"))?;
+    }
+
+    if new.launch_at_startup != old.launch_at_startup {
+        let launcher = app.autolaunch();
+        let result = if new.launch_at_startup {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
+        result.map_err(|e| format!("Could not change start-up setting: {e}"))?;
+    }
+
+    settings::store(&app, &new)?;
+    if new.language != old.language || new.region_hotkey != old.region_hotkey {
+        tray::refresh(&app);
+    }
+    let _ = app.emit("settings-changed", &new);
+    Ok(new)
+}
+
+// ---------------------------------------------------------------------------
+// App
+
+/// Brings the main window to the front, optionally on a page.
+pub fn show_main(app: &AppHandle, page: Option<&str>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    if let Some(page) = page {
+        let _ = app.emit("navigate", page);
+    }
+}
+
+/// Starts a capture from the tray or the hotkey.
+pub fn trigger_capture(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = capture::start(app).await {
+            eprintln!("capture failed: {e}");
+        }
+    });
+}
+
+/// Replaces the global capture shortcut.
+fn register_hotkey(app: &AppHandle, accelerator: &str) -> Result<(), String> {
+    let shortcut: Shortcut = accelerator.parse().map_err(|e| format!("{e}"))?;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    gs.register(shortcut).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must come first: a second launch just shows the running app.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app, None);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().arg(HIDDEN_ARG).build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    // Only the capture shortcut is ever registered.
+                    if event.state() == ShortcutState::Pressed {
+                        trigger_capture(app);
+                    }
+                })
+                .build(),
+        )
         .manage(CaptureState::default())
+        .manage(SettingsState::default())
         .register_asynchronous_uri_scheme_protocol(capture::SCHEME, capture::handle_protocol)
         .setup(|app| {
-            #[cfg(desktop)]
-            register_shortcuts(app.handle())?;
+            let handle = app.handle();
+            let loaded = settings::load(handle);
+            *handle.state::<SettingsState>().0.lock().unwrap() = loaded.clone();
+
+            if let Err(e) = register_hotkey(handle, &loaded.region_hotkey) {
+                eprintln!("could not register {}: {e}", loaded.region_hotkey);
+                // Fall back to the default if a saved shortcut stopped working.
+                let _ = register_hotkey(handle, settings::DEFAULT_REGION_HOTKEY);
+            }
+
+            tray::create(handle)?;
+
+            let hidden = std::env::args().any(|a| a == HIDDEN_ARG);
+            if !hidden {
+                show_main(handle, None);
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && settings::get(window.app_handle()).close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             app_version,
+            system_locale,
             start_capture,
             finish_capture,
             cancel_capture,
@@ -130,50 +285,32 @@ pub fn run() {
             reveal_capture,
             open_captures_folder,
             save_edited,
+            save_asset,
+            asset_from_clipboard,
             save_doc,
             load_doc,
             copy_capture,
+            get_settings,
+            set_settings,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Shotwright");
 }
 
-#[cfg(desktop)]
-fn register_shortcuts(app: &AppHandle) -> tauri::Result<()> {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-
-    let region: Shortcut = REGION_SHORTCUT
-        .parse()
-        .expect("valid shortcut definition");
-
-    app.plugin(
-        tauri_plugin_global_shortcut::Builder::new()
-            .with_handler(move |app, shortcut, event| {
-                if event.state() == ShortcutState::Pressed && shortcut == &region {
-                    let app = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Err(e) = capture::start(app).await {
-                            eprintln!("capture failed: {e}");
-                        }
-                    });
-                }
-            })
-            .build(),
-    )?;
-
-    // Another app may already own the shortcut; the button still works then.
-    if let Err(e) = app.global_shortcut().register(region) {
-        eprintln!("could not register {REGION_SHORTCUT}: {e}");
-    }
-    Ok(())
-}
-
-#[cfg(all(test, desktop))]
+#[cfg(test)]
 mod tests {
     #[test]
-    fn region_shortcut_parses() {
+    fn default_shortcut_parses() {
         let parsed: Result<tauri_plugin_global_shortcut::Shortcut, _> =
-            super::REGION_SHORTCUT.parse();
+            crate::settings::DEFAULT_REGION_HOTKEY.parse();
         assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn recorded_shortcuts_parse() {
+        for s in ["Ctrl+Shift+A", "Alt+F2", "Ctrl+Alt+PrintScreen", "Shift+F12", "Ctrl+Shift+Digit1"] {
+            let parsed: Result<tauri_plugin_global_shortcut::Shortcut, _> = s.parse();
+            assert!(parsed.is_ok(), "{s}");
+        }
     }
 }

@@ -4,7 +4,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 
 **Website:** [shotwright.dev](https://shotwright.dev)
 
-> **Status:** early development. Region capture and the editor work; window capture and video recording are next.
+> **Status:** early development. Region capture, the editor, settings and auto-update work; window capture and video recording are next.
 
 ## What works today
 
@@ -13,17 +13,22 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - magnifier with pixel coordinates, crosshair guides and a live size label
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
 - The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`, then opens in the editor
-- **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, numbered steps, blur/pixelate and crop
+- **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, speech bubbles, numbered steps, blur/pixelate and crop
+  - insert other images from a file or the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd>)
   - select, move and resize annotations; colours and sizes; undo/redo
   - every change is **copied to the clipboard automatically** and saved
   - annotations stay editable: the original image and the annotation layer are kept in `Pictures/Shotwright/.shotwright`
 - **Library** of captures: edit, copy, show in folder
+- **Settings:** capture shortcut, save folder, what happens after a capture, clipboard behaviour, start with Windows, keep running in the tray
+- **English and Turkish**, following the system language; **light and dark theme**, following the system (both can be set by hand)
+- **Tray icon** and **automatic updates** from GitHub Releases
 
 ### Editor shortcuts
 
 | Key | Action |
 |---|---|
-| <kbd>V</kbd> <kbd>A</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>P</kbd> <kbd>H</kbd> <kbd>T</kbd> <kbd>N</kbd> <kbd>B</kbd> <kbd>C</kbd> | Select, arrow, rectangle, ellipse, line, pen, highlighter, text, step, blur, crop |
+| <kbd>V</kbd> <kbd>A</kbd> <kbd>R</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>P</kbd> <kbd>H</kbd> <kbd>T</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>B</kbd> <kbd>C</kbd> | Select, arrow, rectangle, ellipse, line, pen, highlighter, text, speech bubble, step, blur, crop |
+| <kbd>Ctrl</kbd>+<kbd>V</kbd> | Paste an image from the clipboard |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo / redo |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the result |
 | <kbd>Delete</kbd> | Delete the selected annotation |
@@ -69,6 +74,17 @@ npm install
 npm run tauri dev     # run the app in development mode
 npm run tauri build   # build an installer
 ```
+
+## Releasing
+
+Releases are built and signed by GitHub Actions, and installed copies update themselves from them.
+
+1. One-time setup: add the updater signing key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`
+   (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a password).
+2. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+3. Push a tag with the same version: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The **Release** workflow then publishes the installer and `latest.json`, which the app checks.
 
 ## Contributing
 

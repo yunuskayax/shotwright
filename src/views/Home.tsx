@@ -1,5 +1,8 @@
 import { AppWindow, Copy, FolderOpen, ImagePlus, Pencil, Scan, Video } from "lucide-react";
 import { api, captureUrl, CaptureItem, formatTime } from "../lib/api";
+import { useT, withNodes } from "../lib/i18n";
+import { resolvedLanguage, useAppState } from "../lib/settings";
+import { DEFAULT_HOTKEY } from "./Settings";
 
 type Props = {
   items: CaptureItem[];
@@ -13,13 +16,36 @@ type Props = {
 
 const RECENT = 8;
 
+/** A shortcut as key caps: Ctrl + PrtSc. */
+function Keys({ accel }: { accel: string }) {
+  const parts = accel
+    .replace("CommandOrControl", "Ctrl")
+    .replace("PrintScreen", "PrtSc")
+    .replace(/Digit(\d)/, "$1")
+    .split("+");
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {i > 0 && " + "}
+          <kbd>{p}</kbd>
+        </span>
+      ))}
+    </>
+  );
+}
+
 export default function Home({ items, compact, onCapture, onEdit, onShowAll, notify }: Props) {
+  const t = useT();
+  const app = useAppState();
+  const locale = resolvedLanguage(app) === "tr" ? "tr-TR" : "en-US";
+  const hotkey = app.settings?.regionHotkey ?? DEFAULT_HOTKEY;
   const shown = compact ? items.slice(0, RECENT) : items;
 
   const copy = async (item: CaptureItem) => {
     try {
       await api.copy(item.fileName);
-      notify("Copied to clipboard");
+      notify(t("common.copied"));
     } catch (e) {
       notify(String(e));
     }
@@ -29,37 +55,35 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
     <div className="home">
       {compact && (
         <section>
-          <h1>New capture</h1>
-          <p className="sub">Capture anything on screen, mark it up, and it lands on your clipboard.</p>
+          <h1>{t("home.title")}</h1>
+          <p className="sub">{t("home.subtitle")}</p>
 
           <div className="capture-grid">
             <button className="capture-card hero" onClick={onCapture}>
               <span className="card-icon">
                 <Scan size={20} />
               </span>
-              <span className="card-title">Region</span>
-              <span className="card-hint">
-                Drag to select an area. <kbd>Enter</kbd> takes the whole screen.
-              </span>
+              <span className="card-title">{t("home.region")}</span>
+              <span className="card-hint">{withNodes(t("home.regionHint"), { enter: <kbd>Enter</kbd> })}</span>
               <span className="card-key">
-                <kbd>Ctrl</kbd>+<kbd>PrtSc</kbd>
+                <Keys accel={hotkey} />
               </span>
             </button>
             <button className="capture-card" disabled>
-              <span className="soon">Soon</span>
+              <span className="soon">{t("common.soon")}</span>
               <span className="card-icon">
                 <AppWindow size={20} />
               </span>
-              <span className="card-title">Window</span>
-              <span className="card-hint">Click any window to capture it.</span>
+              <span className="card-title">{t("home.window")}</span>
+              <span className="card-hint">{t("home.windowHint")}</span>
             </button>
             <button className="capture-card" disabled>
-              <span className="soon">Soon</span>
+              <span className="soon">{t("common.soon")}</span>
               <span className="card-icon">
                 <Video size={20} />
               </span>
-              <span className="card-title">Video</span>
-              <span className="card-hint">Record an area of the screen as MP4 or GIF.</span>
+              <span className="card-title">{t("home.video")}</span>
+              <span className="card-hint">{t("home.videoHint")}</span>
             </button>
           </div>
         </section>
@@ -67,15 +91,15 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
 
       <section>
         <div className="section-head">
-          <h2>{compact ? "Recent" : "Library"}</h2>
+          <h2>{compact ? t("home.recent") : t("home.library")}</h2>
           <div>
             {compact && items.length > RECENT && (
               <button className="btn ghost" onClick={onShowAll}>
-                View all ({items.length})
+                {t("home.viewAll", { n: items.length })}
               </button>
             )}
             <button className="btn ghost" onClick={() => api.openFolder().catch((e) => notify(String(e)))}>
-              <FolderOpen size={16} /> Open folder
+              <FolderOpen size={16} /> {t("common.openFolder")}
             </button>
           </div>
         </div>
@@ -83,9 +107,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
         {shown.length === 0 ? (
           <div className="empty">
             <ImagePlus className="empty-icon" size={34} strokeWidth={1.5} />
-            <div>
-              No captures yet. Press <kbd>Ctrl</kbd>+<kbd>PrtSc</kbd> anywhere to take one.
-            </div>
+            <div>{withNodes(t("home.empty"), { key: <Keys accel={hotkey} /> })}</div>
           </div>
         ) : (
           <ul className="grid">
@@ -95,19 +117,19 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                   className="thumb"
                   role="button"
                   tabIndex={0}
-                  title="Edit"
+                  title={t("common.edit")}
                   onClick={() => onEdit(item)}
                   onKeyDown={(e) => e.key === "Enter" && onEdit(item)}
                 >
                   <img src={captureUrl(item)} alt={item.fileName} loading="lazy" draggable={false} />
                   <div className="thumb-actions" onClick={(e) => e.stopPropagation()}>
-                    <button title="Edit" onClick={() => onEdit(item)}>
+                    <button title={t("common.edit")} onClick={() => onEdit(item)}>
                       <Pencil size={15} />
                     </button>
-                    <button title="Copy" onClick={() => copy(item)}>
+                    <button title={t("common.copy")} onClick={() => copy(item)}>
                       <Copy size={15} />
                     </button>
-                    <button title="Show in folder" onClick={() => api.reveal(item.fileName)}>
+                    <button title={t("common.showInFolder")} onClick={() => api.reveal(item.fileName)}>
                       <FolderOpen size={15} />
                     </button>
                   </div>
@@ -116,7 +138,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                   <span>
                     {item.width} × {item.height}
                   </span>
-                  <span className="muted">{formatTime(item.createdMs)}</span>
+                  <span className="muted">{formatTime(item.createdMs, locale)}</span>
                 </div>
               </li>
             ))}

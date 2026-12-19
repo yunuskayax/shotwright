@@ -1,33 +1,43 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type Konva from "konva";
-import { Image as KImage, Layer, Rect, Stage, Transformer } from "react-konva";
+import { Circle as KCircle, Image as KImage, Layer, Rect, Stage, Transformer } from "react-konva";
 import {
   ArrowLeft,
+  ArrowUpToLine,
   Check,
   Circle,
+  ClipboardPaste,
   Copy,
   Crop,
+  FileImage,
   FolderOpen,
   Grid3x3,
   Highlighter,
+  ImagePlus,
   ListOrdered,
   LoaderCircle,
+  MessageSquare,
   Minus,
   MousePointer2,
   MoveUpRight,
   Pencil,
   Redo2,
   Square,
+  Trash2,
   Type,
   Undo2,
   X,
 } from "lucide-react";
-import { api, CaptureItem, originalUrl } from "../lib/api";
+import { api, Asset, CaptureItem, originalUrl } from "../lib/api";
+import { Key, useT } from "../lib/i18n";
+import { useAppState } from "../lib/settings";
 import ShapeView from "./ShapeView";
 import {
-  BoxShape,
+  CALLOUT_PAD,
+  calloutFont,
   clampRect,
   COLORS,
+  contrastText,
   Doc,
   emptyDoc,
   newId,
@@ -68,40 +78,53 @@ function historyReducer(h: History, a: Action): History {
 // ---------------------------------------------------------------------------
 // Tools
 
-const TOOLS: { id: Tool; label: string; key: string; icon: typeof Square }[] = [
-  { id: "select", label: "Select & move", key: "V", icon: MousePointer2 },
-  { id: "arrow", label: "Arrow", key: "A", icon: MoveUpRight },
-  { id: "rect", label: "Rectangle", key: "R", icon: Square },
-  { id: "ellipse", label: "Ellipse", key: "E", icon: Circle },
-  { id: "line", label: "Line", key: "L", icon: Minus },
-  { id: "pen", label: "Pen", key: "P", icon: Pencil },
-  { id: "highlight", label: "Highlighter", key: "H", icon: Highlighter },
-  { id: "text", label: "Text", key: "T", icon: Type },
-  { id: "step", label: "Step number", key: "N", icon: ListOrdered },
-  { id: "blur", label: "Blur / pixelate", key: "B", icon: Grid3x3 },
-  { id: "crop", label: "Crop", key: "C", icon: Crop },
+const TOOLS: { id: Tool; key: string; icon: typeof Square }[] = [
+  { id: "select", key: "V", icon: MousePointer2 },
+  { id: "arrow", key: "A", icon: MoveUpRight },
+  { id: "rect", key: "R", icon: Square },
+  { id: "ellipse", key: "E", icon: Circle },
+  { id: "line", key: "L", icon: Minus },
+  { id: "pen", key: "P", icon: Pencil },
+  { id: "highlight", key: "H", icon: Highlighter },
+  { id: "text", key: "T", icon: Type },
+  { id: "callout", key: "K", icon: MessageSquare },
+  { id: "step", key: "N", icon: ListOrdered },
+  { id: "blur", key: "B", icon: Grid3x3 },
+  { id: "crop", key: "C", icon: Crop },
 ];
 
-const BOX_TYPES = new Set<Shape["type"]>(["rect", "ellipse", "blur"]);
+/** Shapes that get resize handles. */
+const RESIZABLE = new Set<Shape["type"]>(["rect", "ellipse", "blur", "callout", "image"]);
+const BOX_DRAW = new Set<Tool>(["rect", "ellipse", "blur", "callout"]);
 
-type Editing = { id: string | null; x: number; y: number; text: string; color: string; width: number };
-type Status = "idle" | "saving" | "copied" | "error";
+type Editing = {
+  id: string | null;
+  kind: "text" | "callout";
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  text: string;
+  color: string;
+  width: number;
+};
+type Status = "idle" | "saving" | "saved" | "copied" | "error";
 
 function makePixelated(img: HTMLImageElement): HTMLCanvasElement {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
   // Blocks big enough that text underneath cannot be read back.
-  const PIXEL_BLOCK = Math.max(14, Math.round(Math.max(w, h) / 90));
+  const block = Math.max(14, Math.round(Math.max(w, h) / 90));
   const small = document.createElement("canvas");
-  small.width = Math.max(1, Math.ceil(w / PIXEL_BLOCK));
-  small.height = Math.max(1, Math.ceil(h / PIXEL_BLOCK));
+  small.width = Math.max(1, Math.ceil(w / block));
+  small.height = Math.max(1, Math.ceil(h / block));
   small.getContext("2d")!.drawImage(img, 0, 0, small.width, small.height);
   const big = document.createElement("canvas");
   big.width = w;
   big.height = h;
   const ctx = big.getContext("2d")!;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(small, 0, 0, small.width * PIXEL_BLOCK, small.height * PIXEL_BLOCK);
+  ctx.drawImage(small, 0, 0, small.width * block, small.height * block);
   return big;
 }
 
@@ -112,17 +135,24 @@ function dataUrlToBytes(url: string): Uint8Array {
   return out;
 }
 
+/** Default tail for a bubble: below its left part. */
+const defaultTail = (r: R) => ({ tx: r.x + r.w * 0.28, ty: r.y + r.h + Math.max(26, r.h * 0.5) });
+
 // ---------------------------------------------------------------------------
 
 type Props = {
   item: CaptureItem;
-  /** True right after a capture: it is already on the clipboard. */
+  /** True right after a capture. */
   fresh: boolean;
   onBack: () => void;
   onSaved: (item: CaptureItem) => void;
 };
 
 export default function Editor({ item, fresh, onBack, onSaved }: Props) {
+  const t = useT();
+  const { settings } = useAppState();
+  const autoCopy = settings?.autoCopyEdits ?? true;
+
   const [hist, dispatch] = useReducer(historyReducer, {
     doc: emptyDoc(),
     past: [],
@@ -130,36 +160,55 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
     rev: 0,
   });
   const doc = hist.doc;
+  const docRef = useRef(doc);
+  docRef.current = doc;
 
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [pixelated, setPixelated] = useState<HTMLCanvasElement | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const [tool, setTool] = useState<Tool>("arrow");
   const [color, setColor] = useState(COLORS[0]);
   const [width, setWidth] = useState(WIDTHS[1].value);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Shape | null>(null);
+  const [draft, setDraftState] = useState<Shape | null>(null);
+  const draftRef = useRef<Shape | null>(null);
   const [cropDraft, setCropDraft] = useState<R | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [status, setStatus] = useState<Status>(fresh ? "copied" : "idle");
+  const [tailDrag, setTailDrag] = useState<{ x: number; y: number } | null>(null);
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>(
+    fresh ? (settings?.copyAfterCapture === false ? "saved" : "copied") : "idle",
+  );
 
   const stageRef = useRef<Konva.Stage>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [box, setBox] = useState({ w: 800, h: 600 });
+
+  const setDraft = (d: Shape | null) => {
+    draftRef.current = d;
+    setDraftState(d);
+  };
+
+  const flash = useCallback((message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice((n) => (n === message ? null : n)), 3000);
+  }, []);
 
   // --- load image + annotation layer -------------------------------------
   useEffect(() => {
     let cancelled = false;
     setImage(null);
-    setLoadError(null);
+    setLoadError(false);
     const img = new window.Image();
     img.crossOrigin = "anonymous";
     const loaded = new Promise<HTMLImageElement>((resolve, reject) => {
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Could not load the image"));
+      img.onerror = () => reject(new Error("load"));
     });
     img.src = originalUrl(item.fileName);
 
@@ -179,7 +228,7 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
         setImage(img);
         setPixelated(makePixelated(img));
       })
-      .catch((e) => !cancelled && setLoadError(String(e)));
+      .catch(() => !cancelled && setLoadError(true));
     return () => {
       cancelled = true;
     };
@@ -201,22 +250,24 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
     [image],
   );
   const view: R = tool === "crop" || !doc.crop ? full : doc.crop;
-  const zoom = Math.min(1, (box.w - 64) / view.w, (box.h - 96) / view.h);
+  const zoom = Math.max(0.05, Math.min(1, (box.w - 64) / view.w, (box.h - 96) / view.h));
 
   // --- history helpers ------------------------------------------------------
   const commit = useCallback((next: Doc) => dispatch({ type: "set", doc: next }), []);
   const update = (id: string, patch: Partial<Shape>) =>
     commit({
-      ...doc,
-      shapes: doc.shapes.map((s) => (s.id === id ? ({ ...s, ...patch } as Shape) : s)),
+      ...docRef.current,
+      shapes: docRef.current.shapes.map((s) => (s.id === id ? ({ ...s, ...patch } as Shape) : s)),
     });
-  const remove = (id: string) => commit({ ...doc, shapes: doc.shapes.filter((s) => s.id !== id) });
+  const remove = (id: string) =>
+    commit({ ...docRef.current, shapes: docRef.current.shapes.filter((s) => s.id !== id) });
+  const add = (shape: Shape) => commit({ ...docRef.current, shapes: [...docRef.current.shapes, shape] });
 
   // --- export, save, copy ---------------------------------------------------
   const exportPng = useCallback((): Uint8Array | null => {
     const stage = stageRef.current;
     if (!stage || !image) return null;
-    const region = doc.crop ?? full;
+    const region = docRef.current.crop ?? full;
     const ui = stage.find(".ui");
     ui.forEach((n) => n.hide());
     const url = stage.toDataURL({
@@ -229,52 +280,42 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
     });
     ui.forEach((n) => n.show());
     return dataUrlToBytes(url);
-  }, [doc.crop, full, image, view.x, view.y, zoom]);
+  }, [full, image, view.x, view.y, zoom]);
 
-  const docRef = useRef(doc);
-  docRef.current = doc;
+  const save = useCallback(
+    async (copy: boolean) => {
+      const png = exportPng();
+      if (!png) return;
+      setStatus("saving");
+      try {
+        const saved = await api.saveEdited(item.fileName, png, copy);
+        await api.saveDoc(item.fileName, JSON.stringify(docRef.current));
+        setStatus(copy ? "copied" : "saved");
+        onSaved(saved);
+      } catch (e) {
+        console.error(e);
+        setStatus("error");
+      }
+    },
+    [exportPng, item.fileName, onSaved],
+  );
 
-  const save = useCallback(async () => {
-    const png = exportPng();
-    if (!png) return;
-    setStatus("saving");
-    try {
-      const saved = await api.saveEdited(item.fileName, png);
-      await api.saveDoc(item.fileName, JSON.stringify(docRef.current));
-      setStatus("copied");
-      onSaved(saved);
-    } catch (e) {
-      console.error(e);
-      setStatus("error");
-    }
-  }, [exportPng, item.fileName, onSaved]);
-
-  // Every change: copy the result to the clipboard and save it, shortly after.
+  // Every change: save it (and copy it, if enabled) shortly after.
   const pending = useRef(false);
   useEffect(() => {
     if (hist.rev === 0) return;
     pending.current = true;
     setStatus("saving");
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       pending.current = false;
-      save();
+      save(autoCopy);
     }, 450);
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist.rev]);
 
-  /** Leaves the editor, saving first if a change is still waiting. */
-  const back = async () => {
-    if (editing) commitText();
-    if (pending.current) {
-      pending.current = false;
-      await save();
-    }
-    onBack();
-  };
-
   const copyNow = async () => {
-    if (hist.rev > 0) return save();
+    if (hist.rev > 0) return save(true);
     try {
       await api.copy(item.fileName);
       setStatus("copied");
@@ -284,10 +325,11 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
   };
 
   // --- tools -----------------------------------------------------------------
-  const chooseTool = (t: Tool) => {
-    setTool(t);
+  const chooseTool = (next: Tool) => {
+    setTool(next);
     setSelectedId(null);
-    setCropDraft(t === "crop" ? doc.crop : null);
+    setInsertOpen(false);
+    setCropDraft(next === "crop" ? docRef.current.crop : null);
   };
 
   const chooseColor = (c: string) => {
@@ -302,47 +344,96 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
 
   const applyCrop = () => {
     if (cropDraft && cropDraft.w > 4 && cropDraft.h > 4) {
-      commit({ ...doc, crop: clampRect(cropDraft, full.w, full.h) });
+      commit({ ...docRef.current, crop: clampRect(cropDraft, full.w, full.h) });
     }
     setCropDraft(null);
     setTool("select");
   };
 
   const resetCrop = () => {
-    if (doc.crop) commit({ ...doc, crop: null });
+    if (docRef.current.crop) commit({ ...docRef.current, crop: null });
     setCropDraft(null);
+  };
+
+  const bringToFront = (id: string) => {
+    const shapes = docRef.current.shapes;
+    const s = shapes.find((x) => x.id === id);
+    if (s) commit({ ...docRef.current, shapes: [...shapes.filter((x) => x.id !== id), s] });
+  };
+
+  // --- images ----------------------------------------------------------------
+  const placeAsset = (asset: Asset) => {
+    const max = Math.min(view.w, view.h) * 0.6;
+    const scale = Math.min(1, max / Math.max(asset.width, asset.height));
+    const w = Math.round(asset.width * scale);
+    const h = Math.round(asset.height * scale);
+    const id = newId();
+    add({
+      id,
+      type: "image",
+      asset: asset.id,
+      x: Math.round(view.x + (view.w - w) / 2),
+      y: Math.round(view.y + (view.h - h) / 2),
+      w,
+      h,
+      color,
+      width,
+    });
+    setTool("select");
+    setCropDraft(null);
+    setSelectedId(id);
+  };
+
+  const insertFromClipboard = async () => {
+    setInsertOpen(false);
+    try {
+      placeAsset(await api.assetFromClipboard());
+    } catch {
+      flash(t("ed.noClipboardImage"));
+    }
+  };
+
+  const insertFromFile = async (file: File | undefined) => {
+    setInsertOpen(false);
+    if (!file) return;
+    try {
+      placeAsset(await api.saveAsset(new Uint8Array(await file.arrayBuffer())));
+    } catch {
+      flash(t("ed.notImage"));
+    }
   };
 
   // --- text editing ----------------------------------------------------------
   const commitText = () => {
     if (!editing) return;
     const text = editing.text.replace(/\s+$/, "");
-    if (editing.id) {
+    if (editing.kind === "callout") {
+      if (editing.id) update(editing.id, { text });
+    } else if (editing.id) {
       if (text) update(editing.id, { text });
       else remove(editing.id);
     } else if (text) {
-      commit({
-        ...doc,
-        shapes: [
-          ...doc.shapes,
-          { id: newId(), type: "text", x: editing.x, y: editing.y, text, color: editing.color, width: editing.width },
-        ],
-      });
+      add({ id: newId(), type: "text", x: editing.x, y: editing.y, text, color: editing.color, width: editing.width });
     }
     setEditing(null);
   };
 
   const editText = (id: string) => {
-    const s = doc.shapes.find((x) => x.id === id);
-    if (s?.type !== "text") return;
+    const s = docRef.current.shapes.find((x) => x.id === id);
+    if (!s) return;
     setSelectedId(null);
-    setEditing({ id, x: s.x, y: s.y, text: s.text, color: s.color, width: s.width });
+    if (s.type === "text") {
+      setEditing({ id, kind: "text", x: s.x, y: s.y, text: s.text, color: s.color, width: s.width });
+    } else if (s.type === "callout") {
+      setEditing({ id, kind: "callout", x: s.x, y: s.y, w: s.w, h: s.h, text: s.text, color: s.color, width: s.width });
+    }
   };
 
   // --- pointer ---------------------------------------------------------------
   const pointer = () => stageRef.current!.getRelativePointerPosition()!;
 
   const onDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    setInsertOpen(false);
     if (e.evt.button !== 0 || editing) return;
     const p = pointer();
     const onBackground = e.target === e.target.getStage() || e.target.name() === "base";
@@ -354,12 +445,12 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
     if (tool === "text") {
       // Keep the browser from moving focus away from the new text box.
       e.evt.preventDefault();
-      setEditing({ id: null, x: p.x, y: p.y, text: "", color, width });
+      setEditing({ id: null, kind: "text", x: p.x, y: p.y, text: "", color, width });
       return;
     }
     if (tool === "step") {
-      const n = Math.max(0, ...doc.shapes.map((s) => (s.type === "step" ? s.n : 0))) + 1;
-      commit({ ...doc, shapes: [...doc.shapes, { id: newId(), type: "step", x: p.x, y: p.y, n, color, width }] });
+      const n = Math.max(0, ...docRef.current.shapes.map((s) => (s.type === "step" ? s.n : 0))) + 1;
+      add({ id: newId(), type: "step", x: p.x, y: p.y, n, color, width });
       return;
     }
 
@@ -368,13 +459,17 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
       setCropDraft({ x: p.x, y: p.y, w: 0, h: 0 });
       return;
     }
+    if (tool === "callout") e.evt.preventDefault();
     const base = { id: newId(), color, width };
     if (tool === "arrow" || tool === "line") {
       setDraft({ ...base, type: tool, points: [p.x, p.y, p.x, p.y] });
     } else if (tool === "pen" || tool === "highlight") {
       setDraft({ ...base, type: tool, points: [p.x, p.y] });
-    } else if (tool === "rect" || tool === "ellipse" || tool === "blur") {
-      setDraft({ ...base, type: tool, x: p.x, y: p.y, w: 0, h: 0 });
+    } else if (tool === "callout") {
+      const r = { x: p.x, y: p.y, w: 0, h: 0 };
+      setDraft({ ...base, type: "callout", text: "", ...r, ...defaultTail(r) });
+    } else if (BOX_DRAW.has(tool)) {
+      setDraft({ ...base, type: tool as "rect" | "ellipse" | "blur", x: p.x, y: p.y, w: 0, h: 0 });
     }
   };
 
@@ -383,48 +478,60 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
     if (!s) return;
     const p = pointer();
     if (tool === "crop") {
-      const r = normalizeRect(s.x, s.y, p.x, p.y);
-      setCropDraft(clampRect(r, full.w, full.h));
+      setCropDraft(clampRect(normalizeRect(s.x, s.y, p.x, p.y), full.w, full.h));
       return;
     }
-    setDraft((d) => {
-      if (!d) return d;
-      switch (d.type) {
-        case "arrow":
-        case "line":
-          return { ...d, points: [s.x, s.y, p.x, p.y] };
-        case "pen":
-        case "highlight":
-          return { ...d, points: [...d.points, p.x, p.y] };
-        case "rect":
-        case "ellipse":
-        case "blur":
-          return { ...d, ...normalizeRect(s.x, s.y, p.x, p.y) };
-        default:
-          return d;
+    const d = draftRef.current;
+    if (!d) return;
+    switch (d.type) {
+      case "arrow":
+      case "line":
+        return setDraft({ ...d, points: [s.x, s.y, p.x, p.y] });
+      case "pen":
+      case "highlight":
+        return setDraft({ ...d, points: [...d.points, p.x, p.y] });
+      case "callout": {
+        const r = normalizeRect(s.x, s.y, p.x, p.y);
+        return setDraft({ ...d, ...r, ...defaultTail(r) });
       }
-    });
+      case "rect":
+      case "ellipse":
+      case "blur":
+        return setDraft({ ...d, ...normalizeRect(s.x, s.y, p.x, p.y) });
+    }
   };
 
   const onUp = useCallback(() => {
     if (!start.current) return;
     start.current = null;
     if (tool === "crop") return;
-    setDraft((d) => {
-      if (!d) return null;
-      let ok = false;
-      if (d.type === "arrow" || d.type === "line") {
-        const [x1, y1, x2, y2] = d.points;
-        ok = Math.hypot(x2 - x1, y2 - y1) > 4;
-      } else if (d.type === "pen" || d.type === "highlight") {
-        ok = d.points.length >= 4;
-      } else if (BOX_TYPES.has(d.type)) {
-        const b = d as BoxShape;
-        ok = b.w > 3 && b.h > 3;
+    let d = draftRef.current;
+    setDraft(null);
+    if (!d) return;
+
+    if (d.type === "callout") {
+      // A click (not a drag) makes a bubble of a comfortable size.
+      if (d.w < 24 || d.h < 18) {
+        const r = { x: d.x, y: d.y, w: 220, h: 84 };
+        d = { ...d, ...r, ...defaultTail(r) };
       }
-      if (ok) dispatch({ type: "set", doc: { ...docRef.current, shapes: [...docRef.current.shapes, d] } });
-      return null;
-    });
+      add(d);
+      const c = d;
+      setEditing({ id: c.id, kind: "callout", x: c.x, y: c.y, w: c.w, h: c.h, text: "", color: c.color, width: c.width });
+      return;
+    }
+
+    let ok = false;
+    if (d.type === "arrow" || d.type === "line") {
+      const [x1, y1, x2, y2] = d.points;
+      ok = Math.hypot(x2 - x1, y2 - y1) > 4;
+    } else if (d.type === "pen" || d.type === "highlight") {
+      ok = d.points.length >= 4;
+    } else if (d.type === "rect" || d.type === "ellipse" || d.type === "blur") {
+      ok = d.w > 3 && d.h > 3;
+    }
+    if (ok) add(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
 
   useEffect(() => {
@@ -433,7 +540,7 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
   }, [onUp]);
 
   const onMoved = (id: string, nx: number, ny: number, node: Konva.Node) => {
-    const s = doc.shapes.find((x) => x.id === id);
+    const s = docRef.current.shapes.find((x) => x.id === id);
     if (!s) return;
     switch (s.type) {
       case "arrow":
@@ -446,26 +553,34 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
       case "ellipse":
         update(id, { x: nx - s.w / 2, y: ny - s.h / 2 });
         break;
+      case "callout":
+        // The tail moves with the bubble.
+        update(id, { x: nx, y: ny, tx: s.tx + nx - s.x, ty: s.ty + ny - s.y });
+        break;
       default:
         update(id, { x: nx, y: ny });
     }
   };
 
-  // --- transformer for boxes --------------------------------------------------
+  // --- transformer ------------------------------------------------------------
   const selected = doc.shapes.find((s) => s.id === selectedId) ?? null;
   useEffect(() => {
     const tr = trRef.current;
     const stage = stageRef.current;
     if (!tr || !stage) return;
-    const node = selected && BOX_TYPES.has(selected.type) ? stage.findOne(`#${selected.id}`) : null;
+    let node: Konva.Node | undefined;
+    if (selected && RESIZABLE.has(selected.type) && tool === "select") {
+      node = stage.findOne(selected.type === "callout" ? `#${selected.id}-body` : `#${selected.id}`);
+    }
     tr.nodes(node ? [node] : []);
     tr.getLayer()?.batchDraw();
-  }, [selected, doc]);
+  }, [selected, doc, tool]);
 
   const onTransformEnd = (e: Konva.KonvaEventObject<Event>) => {
     const node = e.target;
-    const s = doc.shapes.find((x) => x.id === node.id());
-    if (!s || !BOX_TYPES.has(s.type)) return;
+    const id = node.id().replace(/-body$/, "");
+    const s = docRef.current.shapes.find((x) => x.id === id);
+    if (!s) return;
     const sx = node.scaleX();
     const sy = node.scaleY();
     node.scale({ x: 1, y: 1 });
@@ -473,9 +588,15 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
       const el = node as Konva.Ellipse;
       const w = el.radiusX() * 2 * sx;
       const h = el.radiusY() * 2 * sy;
-      update(s.id, { x: node.x() - w / 2, y: node.y() - h / 2, w, h });
-    } else {
-      update(s.id, { x: node.x(), y: node.y(), w: node.width() * sx, h: node.height() * sy });
+      update(id, { x: node.x() - w / 2, y: node.y() - h / 2, w, h });
+    } else if (s.type === "callout") {
+      // The body moved inside its group; fold that back into the bubble.
+      const x = s.x + node.x();
+      const y = s.y + node.y();
+      node.position({ x: 0, y: 0 });
+      update(id, { x, y, w: Math.max(30, node.width() * sx), h: Math.max(24, node.height() * sy) });
+    } else if (s.type === "rect" || s.type === "blur" || s.type === "image") {
+      update(id, { x: node.x(), y: node.y(), w: node.width() * sx, h: node.height() * sy });
     }
   };
 
@@ -488,7 +609,8 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
       if (mod && k === "z" && !e.shiftKey) return e.preventDefault(), dispatch({ type: "undo" });
       if (mod && (k === "y" || (k === "z" && e.shiftKey))) return e.preventDefault(), dispatch({ type: "redo" });
       if (mod && k === "c") return e.preventDefault(), void copyNow();
-      if (mod && k === "s") return e.preventDefault(), void save();
+      if (mod && k === "v") return e.preventDefault(), void insertFromClipboard();
+      if (mod && k === "s") return e.preventDefault(), void save(true);
       if (mod) return;
       if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
         remove(selectedId);
@@ -496,72 +618,129 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
         return;
       }
       if (e.key === "Enter" && tool === "crop") return applyCrop();
+      if (e.key === "Enter" && selected && (selected.type === "callout" || selected.type === "text")) {
+        e.preventDefault();
+        return editText(selected.id);
+      }
       if (e.key === "Escape") {
+        if (insertOpen) return setInsertOpen(false);
         if (tool === "crop") return chooseTool("select");
         return setSelectedId(null);
       }
-      const t = TOOLS.find((x) => x.key.toLowerCase() === k);
-      if (t) chooseTool(t.id);
+      const found = TOOLS.find((x) => x.key.toLowerCase() === k);
+      if (found) chooseTool(found.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // --- leaving -----------------------------------------------------------------
+  const back = async () => {
+    if (editing) commitText();
+    if (pending.current) {
+      pending.current = false;
+      await save(autoCopy);
+    }
+    onBack();
+  };
+
   // --- render -------------------------------------------------------------------
-  const shapes = doc.shapes.filter((s) => s.id !== editing?.id);
+  const shapes = doc.shapes.filter((s) => s.id !== editing?.id || editing.kind === "callout");
   const stageW = Math.max(1, Math.round(view.w * zoom));
   const stageH = Math.max(1, Math.round(view.h * zoom));
   const cursor = tool === "select" ? "default" : tool === "text" ? "text" : "crosshair";
+  const shown = doc.crop ?? full;
+  const tailHandle = selected?.type === "callout" && tool === "select" && !editing ? selected : null;
 
   return (
     <div className="editor">
       <header className="ed-top">
-        <button className="icon-btn" onClick={back} title="Back to library">
+        <button className="icon-btn" onClick={back} title={t("ed.back")}>
           <ArrowLeft size={18} />
         </button>
         <div className="ed-title">
           <span className="ed-name">{item.fileName.replace(/\.png$/i, "")}</span>
           <span className="ed-dims">
-            {(doc.crop ?? full).w} × {(doc.crop ?? full).h} · {Math.round(zoom * 100)}%
+            {shown.w} × {shown.h} · {Math.round(zoom * 100)}%
           </span>
         </div>
 
         <div className="ed-history">
-          <button className="icon-btn" disabled={!hist.past.length} onClick={() => dispatch({ type: "undo" })} title="Undo (Ctrl+Z)">
+          <button
+            className="icon-btn"
+            disabled={!hist.past.length}
+            onClick={() => dispatch({ type: "undo" })}
+            title={`${t("ed.undo")} (Ctrl+Z)`}
+          >
             <Undo2 size={18} />
           </button>
-          <button className="icon-btn" disabled={!hist.future.length} onClick={() => dispatch({ type: "redo" })} title="Redo (Ctrl+Y)">
+          <button
+            className="icon-btn"
+            disabled={!hist.future.length}
+            onClick={() => dispatch({ type: "redo" })}
+            title={`${t("ed.redo")} (Ctrl+Y)`}
+          >
             <Redo2 size={18} />
           </button>
         </div>
 
         <div className="ed-actions">
-          <StatusChip status={status} />
-          <button className="icon-btn" onClick={() => api.reveal(item.fileName)} title="Show in folder">
+          {notice ? <span className="chip error">{notice}</span> : <StatusChip status={status} />}
+          <button className="icon-btn" onClick={() => api.reveal(item.fileName)} title={t("common.showInFolder")}>
             <FolderOpen size={18} />
           </button>
-          <button className="btn primary" onClick={copyNow} title="Copy (Ctrl+C)">
-            <Copy size={16} /> Copy
+          <button className="btn primary" onClick={copyNow} title={`${t("common.copy")} (Ctrl+C)`}>
+            <Copy size={16} /> {t("common.copy")}
           </button>
         </div>
       </header>
 
       <div className="ed-body">
         <nav className="ed-tools">
-          {TOOLS.map((t) => (
+          {TOOLS.map((tl) => (
             <button
-              key={t.id}
-              className={`tool ${tool === t.id ? "active" : ""}`}
-              onClick={() => chooseTool(t.id)}
-              title={`${t.label} (${t.key})`}
+              key={tl.id}
+              className={`tool ${tool === tl.id ? "active" : ""}`}
+              onClick={() => chooseTool(tl.id)}
+              title={`${t(`ed.tool.${tl.id}` as Key)} (${tl.key})`}
             >
-              <t.icon size={19} strokeWidth={2} />
+              <tl.icon size={19} strokeWidth={2} />
             </button>
           ))}
+          <span className="tool-sep" />
+          <div className="insert">
+            <button
+              className={`tool ${insertOpen ? "active-soft" : ""}`}
+              onClick={() => setInsertOpen((o) => !o)}
+              title={t("ed.insertImage")}
+            >
+              <ImagePlus size={19} strokeWidth={2} />
+            </button>
+            {insertOpen && (
+              <div className="menu">
+                <button onClick={() => fileRef.current?.click()}>
+                  <FileImage size={16} /> {t("ed.fromFile")}
+                </button>
+                <button onClick={insertFromClipboard}>
+                  <ClipboardPaste size={16} /> {t("ed.fromClipboard")} <kbd>Ctrl+V</kbd>
+                </button>
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+              hidden
+              onChange={(e) => {
+                insertFromFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
         </nav>
 
         <div className="ed-canvas" ref={wrapRef}>
-          {loadError && <div className="ed-msg">{loadError}</div>}
+          {loadError && <div className="ed-msg">{t("ed.loadFailed")}</div>}
           {!image && !loadError && (
             <div className="ed-msg">
               <LoaderCircle className="spin" size={22} />
@@ -586,7 +765,8 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
                   {shapes.map((s) => (
                     <ShapeView
                       key={s.id}
-                      shape={s}
+                      shape={editing?.id === s.id && s.type === "callout" ? { ...s, text: "" } : s}
+                      tail={s.id === selectedId ? tailDrag : null}
                       pixelated={pixelated}
                       draggable={tool === "select"}
                       onSelect={setSelectedId}
@@ -598,10 +778,27 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
                 </Layer>
                 <Layer name="ui">
                   {tool === "crop" && cropDraft && <CropMask crop={cropDraft} full={full} zoom={zoom} />}
+                  {tailHandle && (
+                    <KCircle
+                      x={tailHandle.tx}
+                      y={tailHandle.ty}
+                      radius={7 / zoom}
+                      fill="#ffffff"
+                      stroke="#ff5a36"
+                      strokeWidth={2 / zoom}
+                      draggable
+                      onMouseDown={(e) => (e.cancelBubble = true)}
+                      onDragMove={(e) => setTailDrag({ x: e.target.x(), y: e.target.y() })}
+                      onDragEnd={(e) => {
+                        setTailDrag(null);
+                        update(tailHandle.id, { tx: e.target.x(), ty: e.target.y() });
+                      }}
+                    />
+                  )}
                   <Transformer
                     ref={trRef}
                     rotateEnabled={false}
-                    keepRatio={false}
+                    keepRatio={selected?.type === "image"}
                     ignoreStroke
                     anchorSize={9}
                     anchorCornerRadius={2}
@@ -614,17 +811,28 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
 
               {editing && (
                 <textarea
-                  className="text-input"
+                  className={`text-input ${editing.kind}`}
                   autoFocus
                   value={editing.text}
-                  placeholder="Type…"
+                  placeholder={t("ed.typeHere")}
                   rows={Math.max(1, editing.text.split("\n").length)}
-                  style={{
-                    left: (editing.x - view.x) * zoom,
-                    top: (editing.y - view.y) * zoom,
-                    fontSize: textSize(editing.width) * zoom,
-                    color: editing.color,
-                  }}
+                  style={
+                    editing.kind === "callout"
+                      ? {
+                          left: (editing.x - view.x + CALLOUT_PAD) * zoom,
+                          top: (editing.y - view.y + CALLOUT_PAD) * zoom,
+                          width: Math.max(40, ((editing.w ?? 200) - CALLOUT_PAD * 2) * zoom),
+                          height: Math.max(20, ((editing.h ?? 80) - CALLOUT_PAD * 2) * zoom),
+                          fontSize: calloutFont(editing.width) * zoom,
+                          color: contrastText(editing.color),
+                        }
+                      : {
+                          left: (editing.x - view.x) * zoom,
+                          top: (editing.y - view.y) * zoom,
+                          fontSize: textSize(editing.width) * zoom,
+                          color: editing.color,
+                        }
+                  }
                   onChange={(e) => setEditing({ ...editing, text: e.target.value })}
                   onBlur={commitText}
                   onKeyDown={(e) => {
@@ -642,18 +850,18 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
           {image && tool === "crop" && (
             <div className="float-bar">
               <span className="muted">
-                {cropDraft ? `${cropDraft.w} × ${cropDraft.h}` : "Drag to choose the area to keep"}
+                {cropDraft ? `${cropDraft.w} × ${cropDraft.h}` : t("ed.cropHint")}
               </span>
               {doc.crop && (
                 <button className="btn ghost" onClick={resetCrop}>
-                  Reset
+                  {t("common.reset")}
                 </button>
               )}
               <button className="btn ghost" onClick={() => chooseTool("select")}>
-                <X size={15} /> Cancel
+                <X size={15} /> {t("common.cancel")}
               </button>
               <button className="btn primary" onClick={applyCrop} disabled={!cropDraft}>
-                <Check size={15} /> Apply
+                <Check size={15} /> {t("common.apply")}
               </button>
             </div>
           )}
@@ -678,7 +886,7 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
                     key={w.value}
                     className={`width ${width === w.value ? "active" : ""}`}
                     onClick={() => chooseWidth(w.value)}
-                    title={`Size ${w.label}`}
+                    title={t("ed.size", { s: w.label })}
                   >
                     <span style={{ width: 4 + w.value * 1.4, height: 4 + w.value * 1.4 }} />
                   </button>
@@ -687,14 +895,18 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
               {selected && (
                 <>
                   <span className="divider" />
+                  <button className="icon-btn" onClick={() => bringToFront(selected.id)} title={t("ed.bringFront")}>
+                    <ArrowUpToLine size={17} />
+                  </button>
                   <button
-                    className="btn ghost"
+                    className="icon-btn"
                     onClick={() => {
                       remove(selected.id);
                       setSelectedId(null);
                     }}
+                    title={`${t("common.delete")} (Del)`}
                   >
-                    Delete
+                    <Trash2 size={17} />
                   </button>
                 </>
               )}
@@ -707,17 +919,18 @@ export default function Editor({ item, fresh, onBack, onSaved }: Props) {
 }
 
 function StatusChip({ status }: { status: Status }) {
+  const t = useT();
   if (status === "idle") return null;
   if (status === "saving")
     return (
       <span className="chip">
-        <LoaderCircle size={14} className="spin" /> Saving…
+        <LoaderCircle size={14} className="spin" /> {t("ed.saving")}
       </span>
     );
-  if (status === "error") return <span className="chip error">Could not save</span>;
+  if (status === "error") return <span className="chip error">{t("ed.error")}</span>;
   return (
     <span className="chip ok">
-      <Check size={14} /> Copied to clipboard
+      <Check size={14} /> {status === "copied" ? t("ed.copied") : t("ed.saved")}
     </span>
   );
 }

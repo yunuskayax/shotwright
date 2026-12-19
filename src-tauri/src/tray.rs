@@ -1,0 +1,97 @@
+//! System tray icon and menu.
+
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Wry,
+};
+
+use crate::settings::{self, Language};
+
+const TRAY_ID: &str = "main";
+
+struct Labels {
+    capture: &'static str,
+    open: &'static str,
+    settings: &'static str,
+    quit: &'static str,
+}
+
+fn labels(app: &AppHandle) -> Labels {
+    let turkish = match settings::get(app).language {
+        Language::Tr => true,
+        Language::En => false,
+        Language::System => sys_locale::get_locale()
+            .is_some_and(|l| l.to_lowercase().starts_with("tr")),
+    };
+    if turkish {
+        Labels {
+            capture: "Alan yakala",
+            open: "Shotwright'ı aç",
+            settings: "Ayarlar",
+            quit: "Çıkış",
+        }
+    } else {
+        Labels {
+            capture: "Capture region",
+            open: "Open Shotwright",
+            settings: "Settings",
+            quit: "Quit",
+        }
+    }
+}
+
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let l = labels(app);
+    let hotkey = settings::get(app)
+        .region_hotkey
+        .replace("CommandOrControl", "Ctrl")
+        .replace("PrintScreen", "PrtSc");
+    Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "capture", l.capture, true, Some(hotkey.as_str()))?,
+            &MenuItem::with_id(app, "open", l.open, true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "settings", l.settings, true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "quit", l.quit, true, None::<&str>)?,
+        ],
+    )
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("Shotwright")
+        .menu(&build_menu(app)?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "capture" => crate::trigger_capture(app),
+            "open" => crate::show_main(app, None),
+            "settings" => crate::show_main(app, Some("settings")),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                crate::show_main(tray.app_handle(), None);
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+/// Rebuilds the menu, e.g. after the language or shortcut changed.
+pub fn refresh(app: &AppHandle) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY_ID), build_menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}

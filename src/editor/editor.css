@@ -114,8 +114,58 @@
   margin-bottom: 6px;
 }
 
-.tool:last-child {
-  margin-top: 6px;
+.tool-sep {
+  width: 24px;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--border-2);
+}
+
+.tool.active-soft {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.insert {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border-2);
+  background: var(--float-bg);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 36px var(--shadow);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu button:hover {
+  background: var(--surface-2);
+}
+
+.menu kbd {
+  margin-left: auto;
 }
 
 .ed-canvas {
@@ -127,16 +177,16 @@
   overflow: hidden;
   padding-bottom: 56px;
   background:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.05) 1px, transparent 0) 0 0 / 22px 22px,
+    radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 0) 0 0 / 22px 22px,
     var(--bg);
 }
 
 .stage-wrap {
   position: relative;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 18px 50px rgba(0, 0, 0, 0.55);
-  background: repeating-conic-gradient(#202126 0 25%, #1a1b1f 0 50%) 0 0 / 16px 16px;
+    0 0 0 1px var(--border),
+    0 18px 50px var(--shadow);
+  background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 16px 16px;
 }
 
 .ed-msg {
@@ -171,9 +221,9 @@
   padding: 8px 10px;
   border-radius: 14px;
   border: 1px solid var(--border-2);
-  background: rgba(27, 28, 33, 0.92);
+  background: var(--float-bg);
   backdrop-filter: blur(12px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 36px var(--shadow);
   white-space: nowrap;
 }
 
@@ -193,7 +243,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--border-2);
   cursor: pointer;
   transition: transform 0.1s;
 }
@@ -240,3 +290,16 @@
 .width.active span {
   background: var(--text);
 }
+
+/* Must come after .text-input */
+.text-input.callout {
+  border: none;
+  background: transparent;
+  text-align: center;
+  white-space: pre-wrap;
+  font-weight: 600;
+  line-height: 1.25;
+  field-sizing: fixed;
+  overflow: auto;
+}
+

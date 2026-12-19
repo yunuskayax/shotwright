@@ -1,18 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, Globe, Images, Scan } from "lucide-react";
+import { Check, Globe, Images, Info, Scan, Settings2 } from "lucide-react";
 import { api, CaptureItem } from "./lib/api";
+import { useT } from "./lib/i18n";
+import { useAppState } from "./lib/settings";
+import { checkForUpdate, installUpdate, useUpdate } from "./lib/updater";
 import Home from "./views/Home";
+import SettingsPage from "./views/Settings";
+import About from "./views/About";
 import Editor from "./editor/Editor";
 import "./App.css";
 
+type Page = "home" | "library" | "settings" | "about";
 type View =
-  | { kind: "home" }
-  | { kind: "library" }
-  | { kind: "editor"; item: CaptureItem; fresh: boolean; from: "home" | "library" };
+  | { kind: Page }
+  | { kind: "editor"; item: CaptureItem; fresh: boolean; from: Page };
+
+type CaptureEvent = { item: CaptureItem; openEditor: boolean };
 
 function App() {
+  const t = useT();
+  const { settings } = useAppState();
+  const update = useUpdate();
   const [version, setVersion] = useState("");
   const [items, setItems] = useState<CaptureItem[]>([]);
   const [view, setView] = useState<View>({ kind: "home" });
@@ -20,7 +30,7 @@ function App() {
 
   const notify = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast((t) => (t === message ? null : t)), 2600);
+    window.setTimeout(() => setToast((m) => (m === message ? null : m)), 2600);
   }, []);
 
   const refresh = useCallback(() => {
@@ -35,21 +45,43 @@ function App() {
     api.version().then(setVersion).catch(() => {});
     refresh();
 
-    // A new capture opens straight in the editor (it is already on the clipboard).
-    const unlisten = listen<CaptureItem>("capture-saved", (event) => {
-      upsert(event.payload);
-      setView({ kind: "editor", item: event.payload, fresh: true, from: "home" });
-    });
+    const unlisten = [
+      // A new capture opens straight in the editor, unless turned off.
+      listen<CaptureEvent>("capture-saved", ({ payload }) => {
+        upsert(payload.item);
+        if (payload.openEditor) {
+          setView({ kind: "editor", item: payload.item, fresh: true, from: "home" });
+        }
+      }),
+      // The tray asks for a page.
+      listen<Page>("navigate", ({ payload }) => setView({ kind: payload })),
+    ];
     return () => {
-      unlisten.then((fn) => fn());
+      unlisten.forEach((p) => p.then((fn) => fn()));
     };
   }, [refresh, upsert]);
+
+  // The captures folder may have changed.
+  const saveDir = settings?.saveDir;
+  useEffect(() => {
+    refresh();
+  }, [saveDir, refresh]);
+
+  // Look for a new version once, quietly, when the app starts.
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!settings || checked.current) return;
+    checked.current = true;
+    if (settings.checkUpdates) {
+      window.setTimeout(() => checkForUpdate(true), 3000);
+    }
+  }, [settings]);
 
   const startCapture = async () => {
     try {
       await api.startCapture();
     } catch (e) {
-      notify(`Capture failed: ${e}`);
+      notify(t("home.captureFailed", { e: String(e) }));
     }
   };
 
@@ -68,8 +100,15 @@ function App() {
     );
   }
 
-  const edit = (item: CaptureItem) =>
-    setView({ kind: "editor", item, fresh: false, from: view.kind });
+  const page = view.kind;
+  const edit = (item: CaptureItem) => setView({ kind: "editor", item, fresh: false, from: page });
+
+  const nav: { id: Page; label: string; icon: typeof Scan; count?: number }[] = [
+    { id: "home", label: t("nav.capture"), icon: Scan },
+    { id: "library", label: t("nav.library"), icon: Images, count: items.length },
+    { id: "settings", label: t("nav.settings"), icon: Settings2 },
+    { id: "about", label: t("nav.about"), icon: Info },
+  ];
 
   return (
     <div className="shell">
@@ -79,37 +118,59 @@ function App() {
           <span className="brand-name">Shotwright</span>
         </div>
 
-        <button
-          className={`nav-item ${view.kind === "home" ? "active" : ""}`}
-          onClick={() => setView({ kind: "home" })}
-        >
-          <Scan size={17} /> Capture
-        </button>
-        <button
-          className={`nav-item ${view.kind === "library" ? "active" : ""}`}
-          onClick={() => setView({ kind: "library" })}
-        >
-          <Images size={17} /> Library
-          <span className="nav-count">{items.length || ""}</span>
-        </button>
+        {nav.map((n) => (
+          <button
+            key={n.id}
+            className={`nav-item ${page === n.id ? "active" : ""}`}
+            onClick={() => setView({ kind: n.id })}
+          >
+            <n.icon size={17} /> {n.label}
+            {n.count ? <span className="nav-count">{n.count}</span> : null}
+          </button>
+        ))}
 
         <div className="sidebar-foot">
+          {(update.kind === "available" || update.kind === "downloading" || update.kind === "installing") && (
+            <div className="update-card">
+              {update.kind === "available" && (
+                <>
+                  <strong>{t("update.available", { v: update.version })}</strong>
+                  <button className="btn primary" onClick={installUpdate}>
+                    {t("update.install")}
+                  </button>
+                </>
+              )}
+              {update.kind === "downloading" && (
+                <>
+                  <span>{t("update.downloading", { p: update.percent })}</span>
+                  <div className="progress">
+                    <span style={{ width: `${update.percent}%` }} />
+                  </div>
+                </>
+              )}
+              {update.kind === "installing" && <span>{t("update.installing")}</span>}
+            </div>
+          )}
           <button className="link" onClick={() => openUrl("https://shotwright.dev")}>
             <Globe size={13} /> shotwright.dev
           </button>
-          <span>{version && `Version ${version}`}</span>
+          <span>{version && t("common.version", { v: version })}</span>
         </div>
       </aside>
 
       <main className="main">
-        <Home
-          items={items}
-          compact={view.kind === "home"}
-          onCapture={startCapture}
-          onEdit={edit}
-          onShowAll={() => setView({ kind: "library" })}
-          notify={notify}
-        />
+        {(page === "home" || page === "library") && (
+          <Home
+            items={items}
+            compact={page === "home"}
+            onCapture={startCapture}
+            onEdit={edit}
+            onShowAll={() => setView({ kind: "library" })}
+            notify={notify}
+          />
+        )}
+        {page === "settings" && <SettingsPage notify={notify} />}
+        {page === "about" && <About />}
       </main>
 
       {toast && (

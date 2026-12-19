@@ -41,6 +41,14 @@ struct Session {
     main_was_visible: bool,
 }
 
+/// Sent to the main window when a capture is saved.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureEvent<'a> {
+    item: &'a CaptureItem,
+    open_editor: bool,
+}
+
 /// A capture saved to disk, as shown in the library.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,14 +60,22 @@ pub struct CaptureItem {
     pub created_ms: u64,
 }
 
-/// Folder where captures are saved: `Pictures/Shotwright`.
-pub fn captures_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+/// Default folder for captures: `Pictures/Shotwright`.
+pub fn default_captures_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let base = app
         .path()
         .picture_dir()
         .or_else(|_| app.path().app_data_dir())
         .map_err(|e| e.to_string())?;
-    let dir = base.join("Shotwright");
+    Ok(base.join("Shotwright"))
+}
+
+/// Folder where captures are saved (from the settings, or the default).
+pub fn captures_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let dir = match crate::settings::get(app).save_dir {
+        Some(d) if !d.trim().is_empty() => PathBuf::from(d),
+        _ => default_captures_dir(app)?,
+    };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -177,9 +193,11 @@ pub fn finish<R: Runtime>(
             return Err(e);
         }
     };
-    // The main window opens the new capture in the editor.
-    let _ = app.emit("capture-saved", &item);
-    show_main_if(app, true);
+    let open_editor =
+        crate::settings::get(app).after_capture == crate::settings::AfterCapture::Editor;
+    let _ = app.emit("capture-saved", CaptureEvent { item: &item, open_editor });
+    // Show the editor, or go back to how things were.
+    show_main_if(app, open_editor || session.main_was_visible);
     Ok(item)
 }
 
@@ -260,6 +278,7 @@ pub fn save_edited<R: Runtime>(
     app: &AppHandle<R>,
     file_name: &str,
     png: &[u8],
+    copy: bool,
 ) -> Result<CaptureItem, String> {
     let path = capture_path(app, file_name)?;
     if !path.exists() {
@@ -273,7 +292,9 @@ pub fn save_edited<R: Runtime>(
     let img = xcap::image::load_from_memory(png)
         .map_err(|e| e.to_string())?
         .to_rgba8();
-    copy_rgba(app, &img)?;
+    if copy {
+        copy_rgba(app, &img)?;
+    }
     std::fs::write(&path, png).map_err(|e| e.to_string())?;
 
     Ok(CaptureItem {
@@ -297,6 +318,58 @@ pub fn load_doc<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<Optio
     capture_path(app, file_name)?;
     let path = meta_dir(app)?.join(format!("{file_name}.json"));
     Ok(std::fs::read_to_string(path).ok())
+}
+
+/// An image placed into a capture in the editor.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Asset {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Stores an image (any common format) for use in the editor, as PNG.
+pub fn save_asset<R: Runtime>(app: &AppHandle<R>, bytes: &[u8]) -> Result<Asset, String> {
+    let img = xcap::image::load_from_memory(bytes)
+        .map_err(|_| "This file is not a supported image".to_string())?
+        .to_rgba8();
+    store_asset(app, &img)
+}
+
+fn store_asset<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<Asset, String> {
+    let dir = meta_dir(app)?.join("assets");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let id = format!(
+        "{}{:04x}",
+        chrono::Local::now().format("%Y%m%d%H%M%S%3f"),
+        std::process::id() as u16 ^ (img.width() as u16).wrapping_mul(31)
+    );
+    std::fs::write(dir.join(format!("{id}.png")), encode_png(img, CompressionType::Default)?)
+        .map_err(|e| e.to_string())?;
+    Ok(Asset {
+        id,
+        width: img.width(),
+        height: img.height(),
+    })
+}
+
+/// Stores the image currently on the clipboard as an editor asset.
+pub fn asset_from_clipboard<R: Runtime>(app: &AppHandle<R>) -> Result<Asset, String> {
+    let clip = app
+        .clipboard()
+        .read_image()
+        .map_err(|_| "There is no image on the clipboard".to_string())?;
+    let img = RgbaImage::from_raw(clip.width(), clip.height(), clip.rgba().to_vec())
+        .ok_or("Could not read the clipboard image")?;
+    store_asset(app, &img)
+}
+
+fn asset_path<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<PathBuf> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    meta_dir(app).ok().map(|d| d.join("assets").join(format!("{id}.png")))
 }
 
 /// Copies a saved capture to the clipboard.
@@ -328,6 +401,10 @@ pub fn handle_protocol<R: Runtime>(
             Some(("frozen", index)) => serve_frozen(&app, index),
             Some(("original", name)) => original_path(&app, name)
                 .ok()
+                .and_then(|p| std::fs::read(p).ok())
+                .map(png_response)
+                .unwrap_or_else(not_found),
+            Some(("asset", id)) => asset_path(&app, id)
                 .and_then(|p| std::fs::read(p).ok())
                 .map(png_response)
                 .unwrap_or_else(not_found),
@@ -384,8 +461,10 @@ fn save_and_copy<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<Capt
     let (width, height) = (img.width(), img.height());
 
     // Clipboard first: it is what the user is waiting for.
-    if let Err(e) = copy_rgba(app, img) {
-        eprintln!("clipboard: {e}");
+    if crate::settings::get(app).copy_after_capture {
+        if let Err(e) = copy_rgba(app, img) {
+            eprintln!("clipboard: {e}");
+        }
     }
 
     let now = chrono::Local::now();

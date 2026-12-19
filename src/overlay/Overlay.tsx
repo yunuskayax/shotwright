@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useT, withNodes } from "../lib/i18n";
+import { useAppState } from "../lib/settings";
 import "./overlay.css";
 
 type Point = { x: number; y: number };
@@ -27,6 +29,8 @@ function normalize(a: Point, b: Point): Rect {
 }
 
 export default function Overlay() {
+  const t = useT();
+  const showMagnifier = useAppState().settings?.showMagnifier ?? true;
   const monitor = useRef(monitorIndex()).current;
   const src = useRef(convertFileSrc(`frozen/${monitor}`, "shot")).current;
   const imgRef = useRef<HTMLImageElement>(null);
@@ -153,7 +157,7 @@ export default function Overlay() {
         </>
       )}
 
-      {cursor && natural.w > 0 && !busy && (
+      {showMagnifier && cursor && natural.w > 0 && !busy && (
         <Magnifier
           src={src}
           cursor={cursor}
@@ -164,7 +168,7 @@ export default function Overlay() {
 
       {!anchor && !busy && (
         <div className="help">
-          Drag to select · <kbd>Enter</kbd> full screen · <kbd>Esc</kbd> cancel
+          {withNodes(t("ov.help"), { enter: <kbd>Enter</kbd>, esc: <kbd>Esc</kbd> })}
         </div>
       )}
     </div>
