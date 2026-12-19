@@ -86,6 +86,12 @@ Releases are built and signed by GitHub Actions, and installed copies update the
 
 The **Release** workflow then publishes the installer and `latest.json`, which the app checks.
 
+## Website
+
+The site at [shotwright.dev](https://shotwright.dev) lives in [`website/`](website) (plain HTML, CSS and JS, English and Turkish)
+and is published to GitHub Pages by the **Website** workflow whenever it changes.
+Download counts, stars and the latest version are read live from the GitHub API.
+
 ## Contributing
 
 Issues and pull requests are welcome. For larger changes, please open an issue first to discuss what you'd like to change.

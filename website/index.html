@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shotwright: free, open-source screenshot & annotation tool for Windows</title>
+    <meta
+      name="description"
+      content="Capture any part of your screen, mark it up with arrows, speech bubbles, steps and blur, and it lands on your clipboard. Free and open source."
+    />
+    <meta name="theme-color" content="#0f1012" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://shotwright.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://shotwright.dev/" />
+    <meta property="og:title" content="Shotwright: capture it, mark it up, paste it" />
+    <meta
+      property="og:description"
+      content="Free, open-source screenshot & annotation tool for Windows."
+    />
+    <meta property="og:image" content="https://shotwright.dev/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="/style.css" />
+    <script>
+      // Pick the language before first paint to avoid a flash of English.
+      (function () {
+        var lang = "en";
+        try {
+          var q = new URLSearchParams(location.search).get("lang");
+          var saved = localStorage.getItem("lang");
+          lang = q || saved || ((navigator.language || "").toLowerCase().indexOf("tr") === 0 ? "tr" : "en");
+        } catch (e) {}
+        document.documentElement.lang = lang === "tr" ? "tr" : "en";
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="#top" aria-label="Shotwright">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <span>Shotwright</span>
+        </a>
+        <nav class="nav-links">
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#how" data-i18n="nav.how">How it works</a>
+          <a href="#download" data-i18n="nav.download">Download</a>
+          <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="gh-btn" href="https://github.com/yunuskayax/shotwright" target="_blank" rel="noopener">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+            <span class="gh-star">★</span>
+            <span data-stat="stars">–</span>
+          </a>
+          <button class="lang-btn" type="button" aria-label="Language / Dil">
+            <span data-lang-label>TR</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="container hero-inner">
+          <a class="pill" href="https://github.com/yunuskayax/shotwright/releases/latest" target="_blank" rel="noopener">
+            <span class="pill-dot"></span>
+            <span data-i18n="hero.pill">New</span>
+            <strong data-stat="version">v0.2.0</strong>
+            <span class="pill-sep">·</span>
+            <span data-i18n="hero.pillText">Speech bubbles, settings & auto-update</span>
+          </a>
+          <h1>
+            <span data-i18n="hero.t1">Capture it.</span>
+            <span data-i18n="hero.t2">Mark it up.</span>
+            <span class="accent" data-i18n="hero.t3">Paste it.</span>
+          </h1>
+          <p class="lead" data-i18n="hero.lead">
+            Shotwright is a free, open-source screenshot tool for Windows. Select any part of the screen, add
+            arrows, speech bubbles, steps and blur, and the result is already on your clipboard.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary btn-lg" data-download href="https://github.com/yunuskayax/shotwright/releases/latest">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zm0 13 7.4 1v-7H3zm8.2 1.1L21 21v-8.5h-9.8zm0-15.2v7.1H21V3z"/></svg>
+              <span>
+                <span data-i18n="hero.download">Download for Windows</span>
+                <small data-download-meta>Windows 10 & 11 · 64-bit</small>
+              </span>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/yunuskayax/shotwright" target="_blank" rel="noopener">
+              <span data-i18n="hero.source">View source on GitHub</span>
+            </a>
+          </div>
+
+          <dl class="stats">
+            <div>
+              <dt data-i18n="stats.downloads">Downloads</dt>
+              <dd data-stat="downloads">–</dd>
+            </div>
+            <div>
+              <dt data-i18n="stats.stars">GitHub stars</dt>
+              <dd data-stat="stars">–</dd>
+            </div>
+            <div>
+              <dt data-i18n="stats.version">Latest version</dt>
+              <dd data-stat="version">–</dd>
+            </div>
+            <div>
+              <dt data-i18n="stats.price">Price</dt>
+              <dd data-i18n="stats.free">Free</dd>
+            </div>
+          </dl>
+
+          <figure class="shot hero-shot">
+            <div class="shot-bar"><i></i><i></i><i></i></div>
+            <img
+              data-src-en="/assets/editor-en.webp"
+              data-src-tr="/assets/editor-tr.webp"
+              src="/assets/editor-en.webp"
+              width="2000"
+              height="1250"
+              alt="The Shotwright editor with arrows, a speech bubble, numbered steps and blurred e-mail addresses"
+              data-i18n-alt="alt.editor"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section class="section" id="features">
+        <div class="container">
+          <p class="eyebrow" data-i18n="features.eyebrow">Features</p>
+          <h2 data-i18n="features.title">Everything you need to explain things with a picture</h2>
+          <p class="section-lead" data-i18n="features.lead">
+            Fast enough for a quick bug report, complete enough for documentation.
+          </p>
+          <div class="features">
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+              </div>
+              <h3 data-i18n="f.capture.t">Pixel-perfect capture</h3>
+              <p data-i18n="f.capture.d">The screen freezes while you select, with a magnifier, guides and live size. Works across monitors and display scaling.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg>
+              </div>
+              <h3 data-i18n="f.editor.t">A real editor</h3>
+              <p data-i18n="f.editor.d">Arrows, boxes, ellipses, lines, pen, highlighter, text and crop. Move, resize, recolour and undo anything.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </div>
+              <h3 data-i18n="f.bubbles.t">Speech bubbles & steps</h3>
+              <p data-i18n="f.bubbles.d">Point at things with bubbles whose tail you can drag, and number the steps of a guide automatically.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+              </div>
+              <h3 data-i18n="f.blur.t">Hide what's private</h3>
+              <p data-i18n="f.blur.d">Pixelate e-mails, names and tokens before you share. The blocks are large enough that the text can't be read back.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+              </div>
+              <h3 data-i18n="f.clip.t">Always on your clipboard</h3>
+              <p data-i18n="f.clip.d">Every capture, and every edit after it, is copied automatically. Switch to Slack, Jira or an e-mail and paste.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+              </div>
+              <h3 data-i18n="f.images.t">Combine images</h3>
+              <p data-i18n="f.images.d">Drop in a logo, an icon or another screenshot from a file or straight from the clipboard with Ctrl+V.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+              </div>
+              <h3 data-i18n="f.hotkey.t">One shortcut away</h3>
+              <p data-i18n="f.hotkey.d">Ctrl + PrtSc from anywhere, or a shortcut of your own. Shotwright waits quietly in the tray and can start with Windows.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg>
+              </div>
+              <h3 data-i18n="f.edit.t">Edit later, losslessly</h3>
+              <p data-i18n="f.edit.d">The original and your annotations are kept apart, so you can reopen a capture and still move or delete each arrow.</p>
+            </article>
+            <article class="feature">
+              <div class="f-icon">
+                <svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+              </div>
+              <h3 data-i18n="f.open.t">Open source, no account</h3>
+              <p data-i18n="f.open.d">MIT licensed, no sign-up, no tracking. Your captures stay on your computer. Updates install themselves.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How it works -->
+      <section class="section section-alt" id="how">
+        <div class="container">
+          <p class="eyebrow" data-i18n="how.eyebrow">How it works</p>
+          <h2 data-i18n="how.title">From screen to message in seconds</h2>
+          <div class="steps">
+            <article class="step">
+              <span class="step-n">1</span>
+              <h3 data-i18n="how.1.t">Select</h3>
+              <p data-i18n="how.1.d">Press Ctrl + PrtSc and drag over what you want. Press Enter for the whole screen.</p>
+              <figure class="shot small">
+                <img src="/assets/select.webp" width="1600" height="1000" loading="lazy" alt="Selecting an area of the screen" data-i18n-alt="alt.select" />
+              </figure>
+            </article>
+            <article class="step">
+              <span class="step-n">2</span>
+              <h3 data-i18n="how.2.t">Mark it up</h3>
+              <p data-i18n="how.2.d">The editor opens right away. Add arrows, bubbles, steps or blur, each with a single key.</p>
+              <figure class="shot small">
+                <img data-src-en="/assets/editor-en.webp" data-src-tr="/assets/editor-tr.webp" src="/assets/editor-en.webp" width="2000" height="1250" loading="lazy" alt="Annotating a capture" data-i18n-alt="alt.annotate" />
+              </figure>
+            </article>
+            <article class="step">
+              <span class="step-n">3</span>
+              <h3 data-i18n="how.3.t">Paste anywhere</h3>
+              <p data-i18n="how.3.d">It's already on your clipboard and saved in your library. Paste it wherever you need it.</p>
+              <figure class="shot small">
+                <img data-src-en="/assets/home-en.webp" data-src-tr="/assets/home-tr.webp" src="/assets/home-en.webp" width="2000" height="1250" loading="lazy" alt="The capture library" data-i18n-alt="alt.library" />
+              </figure>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Made for you -->
+      <section class="section">
+        <div class="container split">
+          <div>
+            <p class="eyebrow" data-i18n="custom.eyebrow">Yours to tune</p>
+            <h2 data-i18n="custom.title">Works the way you do</h2>
+            <ul class="checks">
+              <li data-i18n="custom.1">English and Turkish, following your system language</li>
+              <li data-i18n="custom.2">Light and dark themes that follow Windows, or pick one</li>
+              <li data-i18n="custom.3">Choose your own capture shortcut and save folder</li>
+              <li data-i18n="custom.4">Open the editor after a capture, or just save and copy</li>
+              <li data-i18n="custom.5">Start with Windows and keep running in the tray</li>
+              <li data-i18n="custom.6">Automatic, signed updates from GitHub Releases</li>
+            </ul>
+          </div>
+          <figure class="shot">
+            <div class="shot-bar"><i></i><i></i><i></i></div>
+            <img data-src-en="/assets/settings-en.webp" data-src-tr="/assets/settings-tr.webp" src="/assets/settings-en.webp" width="2000" height="1250" loading="lazy" alt="Shotwright settings" data-i18n-alt="alt.settings" />
+          </figure>
+        </div>
+      </section>
+
+      <!-- Shortcuts -->
+      <section class="section section-alt">
+        <div class="container">
+          <p class="eyebrow" data-i18n="keys.eyebrow">Keyboard first</p>
+          <h2 data-i18n="keys.title">Every tool is one key away</h2>
+          <div class="keys">
+            <div><kbd>A</kbd><span data-i18n="keys.arrow">Arrow</span></div>
+            <div><kbd>R</kbd><span data-i18n="keys.rect">Rectangle</span></div>
+            <div><kbd>E</kbd><span data-i18n="keys.ellipse">Ellipse</span></div>
+            <div><kbd>T</kbd><span data-i18n="keys.text">Text</span></div>
+            <div><kbd>K</kbd><span data-i18n="keys.bubble">Speech bubble</span></div>
+            <div><kbd>N</kbd><span data-i18n="keys.step">Step number</span></div>
+            <div><kbd>H</kbd><span data-i18n="keys.highlight">Highlighter</span></div>
+            <div><kbd>B</kbd><span data-i18n="keys.blur">Blur</span></div>
+            <div><kbd>C</kbd><span data-i18n="keys.crop">Crop</span></div>
+            <div><kbd>Ctrl</kbd><kbd>V</kbd><span data-i18n="keys.paste">Paste an image</span></div>
+            <div><kbd>Ctrl</kbd><kbd>Z</kbd><span data-i18n="keys.undo">Undo</span></div>
+            <div><kbd>Ctrl</kbd><kbd>C</kbd><span data-i18n="keys.copy">Copy result</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download -->
+      <section class="section" id="download">
+        <div class="container">
+          <div class="download-card">
+            <div class="glow small" aria-hidden="true"></div>
+            <img src="/favicon.svg" alt="" width="72" height="72" class="dl-logo" />
+            <h2 data-i18n="dl.title">Get Shotwright</h2>
+            <p class="section-lead" data-i18n="dl.lead">Free forever. No account, no ads, no tracking.</p>
+            <a class="btn btn-primary btn-lg" data-download href="https://github.com/yunuskayax/shotwright/releases/latest">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.4 4.5v7H3zm0 13 7.4 1v-7H3zm8.2 1.1L21 21v-8.5h-9.8zm0-15.2v7.1H21V3z"/></svg>
+              <span>
+                <span data-i18n="hero.download">Download for Windows</span>
+                <small data-download-meta>Windows 10 & 11 · 64-bit</small>
+              </span>
+            </a>
+            <div class="dl-facts">
+              <span><b data-stat="version">–</b> <span data-i18n="dl.version">latest version</span></span>
+              <span><b data-stat="released">–</b> <span data-i18n="dl.released">released</span></span>
+              <span><b data-stat="downloads">–</b> <span data-i18n="dl.downloads">downloads</span></span>
+            </div>
+            <p class="fine">
+              <span data-i18n="dl.smartscreen">If Windows SmartScreen warns you, choose “More info” → “Run anyway”. The installer is not code-signed yet.</span>
+              <br />
+              <a href="https://github.com/yunuskayax/shotwright/releases" target="_blank" rel="noopener" data-i18n="dl.all">All releases & release notes</a>
+              ·
+              <span data-i18n="dl.soon">macOS & Linux: planned</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="section section-alt" id="faq">
+        <div class="container narrow">
+          <p class="eyebrow" data-i18n="faq.eyebrow">FAQ</p>
+          <h2 data-i18n="faq.title">Questions</h2>
+          <details>
+            <summary data-i18n="faq.1.q">Is Shotwright really free?</summary>
+            <p data-i18n="faq.1.a">Yes. It is open source under the MIT License: free to use at home and at work, with no trial and no paid tier.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.2.q">Where are my captures saved?</summary>
+            <p data-i18n="faq.2.a">In Pictures\Shotwright by default; you can pick another folder in Settings. Nothing is uploaded anywhere.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.3.q">Does it collect any data?</summary>
+            <p data-i18n="faq.3.a">No. There is no account and no analytics. The only network request is the update check against GitHub, which you can turn off in Settings.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.4.q">How do updates work?</summary>
+            <p data-i18n="faq.4.a">Shotwright checks GitHub Releases when it starts. When a new version is out, one click downloads, verifies its signature and installs it.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.5.q">Ctrl + PrtSc doesn't work. What can I do?</summary>
+            <p data-i18n="faq.5.a">Another app may be using that shortcut. Open Settings, click the shortcut box and press a different combination.</p>
+          </details>
+          <details>
+            <summary data-i18n="faq.6.q">Can I contribute?</summary>
+            <p data-i18n="faq.6.a">Please do. Bug reports, ideas and pull requests are welcome on GitHub.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="brand">
+          <img src="/favicon.svg" alt="" width="22" height="22" />
+          <span>Shotwright</span>
+        </div>
+        <nav>
+          <a href="https://github.com/yunuskayax/shotwright" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/yunuskayax/shotwright/releases" target="_blank" rel="noopener" data-i18n="footer.releases">Releases</a>
+          <a href="https://github.com/yunuskayax/shotwright/issues" target="_blank" rel="noopener" data-i18n="footer.issues">Report a problem</a>
+          <a href="https://github.com/yunuskayax/shotwright/blob/main/LICENSE" target="_blank" rel="noopener" data-i18n="footer.license">MIT License</a>
+        </nav>
+        <p class="fine" data-i18n="footer.by">Made by Yunus Kaya</p>
+      </div>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
