@@ -17,7 +17,8 @@
         "height": 720,
         "label": "main",
         "minWidth": 800,
-        "minHeight": 520
+        "minHeight": 520,
+        "center": true
       }
     ],
     "security": {

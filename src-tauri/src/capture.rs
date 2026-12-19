@@ -1,0 +1,385 @@
+//! Region capture: freeze every monitor, let the user pick an area on an
+//! overlay window, then crop, copy to the clipboard and save as PNG.
+
+use std::{
+    borrow::Cow,
+    path::PathBuf,
+    sync::Mutex,
+    time::{Duration, SystemTime},
+};
+
+use serde::Serialize;
+use tauri::{
+    http::{header, Request, Response, StatusCode},
+    image::Image,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, UriSchemeContext,
+    UriSchemeResponder, WebviewUrl, WebviewWindowBuilder,
+};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use xcap::image::{
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+    imageops, ExtendedColorType, ImageEncoder, RgbaImage,
+};
+
+/// Custom URI scheme the webviews use to load frozen screens and saved captures.
+pub const SCHEME: &str = "shot";
+const OVERLAY_PREFIX: &str = "overlay-";
+
+/// One frozen monitor image.
+struct Frozen {
+    image: RgbaImage,
+}
+
+/// State of the capture currently on screen, if any.
+#[derive(Default)]
+pub struct CaptureState {
+    session: Mutex<Option<Session>>,
+}
+
+struct Session {
+    screens: Vec<Frozen>,
+    main_was_visible: bool,
+}
+
+/// A capture saved to disk, as shown in the library.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureItem {
+    pub file_name: String,
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub created_ms: u64,
+}
+
+/// Folder where captures are saved: `Pictures/Shotwright`.
+pub fn captures_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .picture_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| e.to_string())?;
+    let dir = base.join("Shotwright");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Starts a region capture. Safe to call from the hotkey or from the UI.
+pub async fn start<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let state = app.state::<CaptureState>();
+    if state.session.lock().unwrap().is_some() {
+        return Ok(()); // a capture is already on screen
+    }
+
+    // Hide our own window so it is not part of the screenshot.
+    let main = app.get_webview_window("main");
+    let main_was_visible = main
+        .as_ref()
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
+    if main_was_visible {
+        if let Some(w) = &main {
+            let _ = w.hide();
+        }
+        tokio_sleep(Duration::from_millis(180)).await;
+    }
+
+    // Grab every monitor at once so the picture is consistent.
+    let grabbed = tauri::async_runtime::spawn_blocking(grab_monitors)
+        .await
+        .map_err(|e| e.to_string())?;
+    let grabbed = match grabbed {
+        Ok(g) if !g.is_empty() => g,
+        Ok(_) => return restore_main(&app, main_was_visible, "No monitors found"),
+        Err(e) => return restore_main(&app, main_was_visible, &e),
+    };
+
+    let tauri_monitors = app.available_monitors().map_err(|e| e.to_string())?;
+
+    let mut screens = Vec::with_capacity(grabbed.len());
+    let mut placements = Vec::with_capacity(grabbed.len());
+    for (i, g) in grabbed.into_iter().enumerate() {
+        // Place the overlay on the matching Tauri monitor (physical pixels).
+        let (pos, size) = tauri_monitors
+            .iter()
+            .find(|m| m.position().x == g.x && m.position().y == g.y)
+            .or_else(|| {
+                tauri_monitors.iter().find(|m| {
+                    let s = m.scale_factor();
+                    (m.position().x as f64 / s).round() as i32 == g.x
+                        && (m.position().y as f64 / s).round() as i32 == g.y
+                })
+            })
+            .or_else(|| tauri_monitors.get(i))
+            .map(|m| (*m.position(), *m.size()))
+            .unwrap_or((
+                PhysicalPosition::new(g.x, g.y),
+                PhysicalSize::new(g.image.width(), g.image.height()),
+            ));
+        placements.push((pos, size));
+        screens.push(Frozen { image: g.image });
+    }
+
+    *state.session.lock().unwrap() = Some(Session {
+        screens,
+        main_was_visible,
+    });
+
+    for (i, (pos, size)) in placements.into_iter().enumerate() {
+        let label = format!("{OVERLAY_PREFIX}{i}");
+        let url = WebviewUrl::App(format!("index.html#/overlay?m={i}").into());
+        let window = WebviewWindowBuilder::new(&app, &label, url)
+            .title("Shotwright capture")
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(false)
+            .visible(false)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let _ = window.set_position(pos);
+        let _ = window.set_size(size);
+        // The page shows the window once the frozen image has loaded.
+    }
+
+    Ok(())
+}
+
+/// Crops the chosen area of monitor `monitor`, copies it and saves it.
+pub fn finish<R: Runtime>(
+    app: &AppHandle<R>,
+    monitor: usize,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> Result<CaptureItem, String> {
+    let session = take_session(app)?;
+    close_overlays(app);
+
+    let frozen = session
+        .screens
+        .get(monitor)
+        .ok_or("Unknown monitor")?;
+    let img = &frozen.image;
+    let x = x.min(img.width().saturating_sub(1));
+    let y = y.min(img.height().saturating_sub(1));
+    let width = width.clamp(1, img.width() - x);
+    let height = height.clamp(1, img.height() - y);
+    let cropped = imageops::crop_imm(img, x, y, width, height).to_image();
+
+    let result = save_and_copy(app, &cropped);
+    show_main_if(app, session.main_was_visible);
+    let item = result?;
+    let _ = app.emit("capture-saved", &item);
+    Ok(item)
+}
+
+/// Throws the current capture away.
+pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
+    let session = app.state::<CaptureState>().session.lock().unwrap().take();
+    close_overlays(app);
+    if let Some(s) = session {
+        show_main_if(app, s.main_was_visible);
+    }
+}
+
+/// Lists saved captures, newest first.
+pub fn list<R: Runtime>(app: &AppHandle<R>, limit: usize) -> Result<Vec<CaptureItem>, String> {
+    let dir = captures_dir(app)?;
+    let mut items: Vec<CaptureItem> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("png"))
+        })
+        .filter_map(|e| {
+            let path = e.path();
+            let created_ms = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let (width, height) = xcap::image::image_dimensions(&path).unwrap_or((0, 0));
+            Some(CaptureItem {
+                file_name: path.file_name()?.to_string_lossy().into_owned(),
+                path: path.to_string_lossy().into_owned(),
+                width,
+                height,
+                created_ms,
+            })
+        })
+        .collect();
+    items.sort_by(|a, b| b.created_ms.cmp(&a.created_ms));
+    items.truncate(limit);
+    Ok(items)
+}
+
+/// Resolves a library file name to its path, refusing anything outside the folder.
+pub fn capture_path<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<PathBuf, String> {
+    if file_name.is_empty()
+        || file_name.contains(['/', '\\'])
+        || file_name.contains("..")
+    {
+        return Err("Invalid file name".into());
+    }
+    Ok(captures_dir(app)?.join(file_name))
+}
+
+/// Serves `frozen/<index>` (the frozen monitor image) and `capture/<file>`
+/// (a saved capture) to the webviews.
+pub fn handle_protocol<R: Runtime>(
+    ctx: UriSchemeContext<'_, R>,
+    request: Request<Vec<u8>>,
+    responder: UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    let raw = request.uri().path().trim_start_matches('/').to_string();
+    std::thread::spawn(move || {
+        let path = percent_encoding::percent_decode_str(&raw)
+            .decode_utf8_lossy()
+            .into_owned();
+        let response = match path.split_once('/') {
+            Some(("frozen", index)) => serve_frozen(&app, index),
+            Some(("capture", name)) => capture_path(&app, name)
+                .ok()
+                .and_then(|p| std::fs::read(p).ok())
+                .map(png_response)
+                .unwrap_or_else(not_found),
+            _ => not_found(),
+        };
+        responder.respond(response);
+    });
+}
+
+// ---------------------------------------------------------------------------
+
+struct Grabbed {
+    x: i32,
+    y: i32,
+    image: RgbaImage,
+}
+
+fn grab_monitors() -> Result<Vec<Grabbed>, String> {
+    let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(monitors.len());
+    for m in monitors {
+        let image = m.capture_image().map_err(|e| e.to_string())?;
+        out.push(Grabbed {
+            x: m.x().unwrap_or(0),
+            y: m.y().unwrap_or(0),
+            image,
+        });
+    }
+    Ok(out)
+}
+
+fn serve_frozen<R: Runtime>(app: &AppHandle<R>, index: &str) -> Response<Cow<'static, [u8]>> {
+    let Ok(index) = index.parse::<usize>() else {
+        return not_found();
+    };
+    let state = app.state::<CaptureState>();
+    let guard = state.session.lock().unwrap();
+    let Some(frozen) = guard.as_ref().and_then(|s| s.screens.get(index)) else {
+        return not_found();
+    };
+    // Fast compression: this image only lives for the length of one capture.
+    match encode_png(&frozen.image, CompressionType::Fast) {
+        Ok(bytes) => png_response(bytes),
+        Err(_) => not_found(),
+    }
+}
+
+fn save_and_copy<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<CaptureItem, String> {
+    let (width, height) = (img.width(), img.height());
+
+    // Clipboard first: it is what the user is waiting for.
+    let clip = Image::new(img.as_raw(), width, height);
+    if let Err(e) = app.clipboard().write_image(&clip) {
+        eprintln!("clipboard: {e}");
+    }
+
+    let now = chrono::Local::now();
+    let dir = captures_dir(app)?;
+    let mut path = dir.join(format!("Shotwright_{}.png", now.format("%Y-%m-%d_%H-%M-%S")));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("Shotwright_{}_{n}.png", now.format("%Y-%m-%d_%H-%M-%S")));
+        n += 1;
+    }
+    let bytes = encode_png(img, CompressionType::Default)?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+
+    Ok(CaptureItem {
+        file_name: path.file_name().unwrap().to_string_lossy().into_owned(),
+        path: path.to_string_lossy().into_owned(),
+        width,
+        height,
+        created_ms: now.timestamp_millis() as u64,
+    })
+}
+
+fn encode_png(img: &RgbaImage, compression: CompressionType) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    PngEncoder::new_with_quality(&mut bytes, compression, FilterType::Adaptive)
+        .write_image(img.as_raw(), img.width(), img.height(), ExtendedColorType::Rgba8)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+fn take_session<R: Runtime>(app: &AppHandle<R>) -> Result<Session, String> {
+    app.state::<CaptureState>()
+        .session
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or_else(|| "No capture in progress".to_string())
+}
+
+fn close_overlays<R: Runtime>(app: &AppHandle<R>) {
+    for (label, window) in app.webview_windows() {
+        if label.starts_with(OVERLAY_PREFIX) {
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn show_main_if<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    if visible {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+fn restore_main<R: Runtime>(app: &AppHandle<R>, visible: bool, err: &str) -> Result<(), String> {
+    show_main_if(app, visible);
+    Err(err.to_string())
+}
+
+fn png_response(bytes: Vec<u8>) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "image/png")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .body(Cow::Owned(bytes))
+        .unwrap()
+}
+
+fn not_found() -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(StatusCode::NOT_FOUND)
+        .body(Cow::Borrowed(&[][..]))
+        .unwrap()
+}
+
+async fn tokio_sleep(d: Duration) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}

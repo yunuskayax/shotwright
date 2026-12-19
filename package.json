@@ -24,5 +24,6 @@
     "@tauri-apps/cli": "^2"
   },
   "description": "Open-source, Snagit-like desktop screenshot & annotation tool",
+  "homepage": "https://shotwright.dev",
   "license": "MIT"
 }

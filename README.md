@@ -2,7 +2,18 @@
 
 An open-source, Snagit-like desktop app for taking screenshots, marking them up and recording the screen.
 
-> **Status:** early development. The app shell is in place; capture features are being built.
+**Website:** [shotwright.dev](https://shotwright.dev)
+
+> **Status:** early development. Region capture works; the editor and video recording are next.
+
+## What works today
+
+- **Region capture** with <kbd>Ctrl</kbd>+<kbd>PrtSc</kbd> from anywhere, or from the app window
+  - every monitor is frozen while you select, so menus and tooltips stay put
+  - magnifier with pixel coordinates, crosshair guides and a live size label
+  - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
+- The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`
+- **Library** of recent captures: open, show in folder
 
 ## Planned features
 
@@ -29,7 +40,7 @@ Windows is the first target; macOS and Linux will follow.
 
 ## Roadmap
 
-1. **Capture + editor:** region/window/full-screen capture, hotkeys, annotation editor, copy and save
+1. **Capture + editor:** ~~region capture, hotkey, copy and save~~ ✓, window capture, tray icon, annotation editor
 2. **Library:** history, tags, search, drag and drop
 3. **Video:** screen recording with audio, MP4/GIF export, trimming
 4. **Advanced:** scrolling capture, OCR, styles, upload targets
