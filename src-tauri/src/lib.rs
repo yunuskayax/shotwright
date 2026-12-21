@@ -46,8 +46,12 @@ fn capture_windows(app: AppHandle, monitor: usize) -> (Mode, Vec<WindowRect>) {
 }
 
 /// Called by the overlay with the chosen area, in physical pixels of that monitor.
+///
+/// Must not run on the main thread: for a recording it opens the control bar
+/// and frame windows, and creating a window from a synchronous command (which
+/// Tauri runs on the main thread) deadlocks on Windows.
 #[tauri::command]
-fn finish_capture(
+async fn finish_capture(
     app: AppHandle,
     monitor: usize,
     x: u32,
@@ -55,7 +59,9 @@ fn finish_capture(
     width: u32,
     height: u32,
 ) -> Result<Option<CaptureItem>, String> {
-    capture::finish(&app, monitor, x, y, width, height)
+    tauri::async_runtime::spawn_blocking(move || capture::finish(&app, monitor, x, y, width, height))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// State of the recording, for the control bar.
@@ -64,9 +70,12 @@ fn recorder_status(app: AppHandle) -> recorder::Status {
     recorder::status(&app)
 }
 
+/// Off the main thread: opening the audio devices can take a moment.
 #[tauri::command]
-fn recorder_start(app: AppHandle, options: recorder::StartOptions) -> Result<(), String> {
-    recorder::start(&app, options)
+async fn recorder_start(app: AppHandle, options: recorder::StartOptions) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || recorder::start(&app, options))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

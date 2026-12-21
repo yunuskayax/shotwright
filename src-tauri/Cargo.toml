@@ -1,6 +1,6 @@
 [package]
 name = "shotwright"
-version = "0.4.0"
+version = "0.4.1"
 description = "Open-source screenshot & annotation tool"
 authors = ["Yunus Kaya"]
 license = "MIT"
