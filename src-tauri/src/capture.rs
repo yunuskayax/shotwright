@@ -29,6 +29,9 @@ const OVERLAY_PREFIX: &str = "overlay-";
 struct Frozen {
     image: RgbaImage,
     windows: Vec<WindowRect>,
+    /// Monitor position on the desktop (physical pixels) and its scale factor.
+    origin: (i32, i32),
+    scale: f64,
 }
 
 /// How a capture was started.
@@ -39,6 +42,8 @@ pub enum Mode {
     Region,
     /// Click a window.
     Window,
+    /// Pick an area or a window to record.
+    Video,
 }
 
 impl Mode {
@@ -46,6 +51,7 @@ impl Mode {
         match self {
             Mode::Region => "region",
             Mode::Window => "window",
+            Mode::Video => "video",
         }
     }
 }
@@ -123,6 +129,8 @@ struct CaptureEvent<'a> {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureItem {
+    /// "image", "video" or "gif".
+    pub kind: String,
     pub file_name: String,
     pub path: String,
     pub width: u32,
@@ -186,7 +194,7 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, mode: Mode) -> Result<(), Stri
     let mut placements = Vec::with_capacity(grabbed.len());
     for (i, g) in grabbed.into_iter().enumerate() {
         // Place the overlay on the matching Tauri monitor (physical pixels).
-        let (pos, size) = tauri_monitors
+        let (pos, size, scale) = tauri_monitors
             .iter()
             .find(|m| m.position().x == g.x && m.position().y == g.y)
             .or_else(|| {
@@ -197,14 +205,15 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, mode: Mode) -> Result<(), Stri
                 })
             })
             .or_else(|| tauri_monitors.get(i))
-            .map(|m| (*m.position(), *m.size()))
+            .map(|m| (*m.position(), *m.size(), m.scale_factor()))
             .unwrap_or((
                 PhysicalPosition::new(g.x, g.y),
                 PhysicalSize::new(g.image.width(), g.image.height()),
+                1.0,
             ));
         placements.push((pos, size));
         let windows = windows_on_monitor(&g.windows, g.x, g.y, g.image.width(), g.image.height());
-        screens.push(Frozen { image: g.image, windows });
+        screens.push(Frozen { image: g.image, windows, origin: (g.x, g.y), scale });
     }
 
     *state.session.lock().unwrap() = Some(Session {
@@ -235,6 +244,8 @@ pub async fn start<R: Runtime>(app: AppHandle<R>, mode: Mode) -> Result<(), Stri
 }
 
 /// Crops the chosen area of monitor `monitor`, copies it and saves it.
+/// For a video capture, shows the recording controls for that area instead
+/// (and returns `None`).
 pub fn finish<R: Runtime>(
     app: &AppHandle<R>,
     monitor: usize,
@@ -242,7 +253,7 @@ pub fn finish<R: Runtime>(
     y: u32,
     width: u32,
     height: u32,
-) -> Result<CaptureItem, String> {
+) -> Result<Option<CaptureItem>, String> {
     let session = take_session(app)?;
     close_overlays(app);
 
@@ -255,6 +266,27 @@ pub fn finish<R: Runtime>(
     let y = y.min(img.height().saturating_sub(1));
     let width = width.clamp(1, img.width() - x);
     let height = height.clamp(1, img.height() - y);
+
+    if session.mode == Mode::Video {
+        let target = crate::recorder::Target {
+            monitor_x: frozen.origin.0,
+            monitor_y: frozen.origin.1,
+            monitor_w: img.width(),
+            monitor_h: img.height(),
+            scale: frozen.scale,
+            x,
+            y,
+            w: width,
+            h: height,
+            main_was_visible: session.main_was_visible,
+        };
+        if let Err(e) = crate::recorder::prepare(app, target) {
+            show_main_if(app, session.main_was_visible);
+            return Err(e);
+        }
+        return Ok(None);
+    }
+
     let cropped = imageops::crop_imm(img, x, y, width, height).to_image();
 
     let result = save_and_copy(app, &cropped);
@@ -267,10 +299,69 @@ pub fn finish<R: Runtime>(
     };
     let open_editor =
         crate::settings::get(app).after_capture == crate::settings::AfterCapture::Editor;
-    let _ = app.emit("capture-saved", CaptureEvent { item: &item, open_editor });
+    announce(app, &item, open_editor);
     // Show the editor, or go back to how things were.
     show_main_if(app, open_editor || session.main_was_visible);
-    Ok(item)
+    Ok(Some(item))
+}
+
+/// Tells the main window about a new capture (and whether to open it).
+pub fn announce<R: Runtime>(app: &AppHandle<R>, item: &CaptureItem, open_editor: bool) {
+    let _ = app.emit("capture-saved", CaptureEvent { item, open_editor });
+}
+
+/// Shows the main window again when `visible`.
+pub fn show_main<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    show_main_if(app, visible);
+}
+
+/// Size of a recording, kept next to it (videos have no cheap way to read it).
+#[derive(Serialize, serde::Deserialize)]
+struct VideoMeta {
+    width: u32,
+    height: u32,
+}
+
+/// Library entry for a finished recording.
+pub fn video_item<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &std::path::Path,
+    format: crate::recorder::VideoFormat,
+    width: u32,
+    height: u32,
+) -> Result<CaptureItem, String> {
+    let file_name = path
+        .file_name()
+        .ok_or("Bad path")?
+        .to_string_lossy()
+        .into_owned();
+    if let Ok(dir) = meta_dir(app) {
+        let meta = serde_json::to_string(&VideoMeta { width, height }).unwrap_or_default();
+        let _ = std::fs::write(dir.join(format!("{file_name}.meta.json")), meta);
+    }
+    Ok(CaptureItem {
+        kind: match format {
+            crate::recorder::VideoFormat::Mp4 => "video",
+            crate::recorder::VideoFormat::Gif => "gif",
+        }
+        .into(),
+        file_name,
+        path: path.to_string_lossy().into_owned(),
+        width,
+        height,
+        created_ms: chrono::Local::now().timestamp_millis() as u64,
+    })
+}
+
+/// "image", "video" or "gif", from a file name; `None` for other files.
+fn kind_of(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit('.').next()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => Some("image"),
+        "mp4" => Some("video"),
+        "gif" => Some("gif"),
+        _ => None,
+    }
 }
 
 /// The windows on monitor `monitor` of the capture on screen, top-most first,
@@ -299,16 +390,13 @@ pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
 /// Lists saved captures, newest first.
 pub fn list<R: Runtime>(app: &AppHandle<R>, limit: usize) -> Result<Vec<CaptureItem>, String> {
     let dir = captures_dir(app)?;
+    let meta = meta_dir(app).ok();
     let mut items: Vec<CaptureItem> = std::fs::read_dir(&dir)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path()
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("png"))
-        })
         .filter_map(|e| {
             let path = e.path();
+            let kind = kind_of(&path.file_name()?.to_string_lossy())?;
             let created_ms = e
                 .metadata()
                 .and_then(|m| m.modified())
@@ -316,8 +404,18 @@ pub fn list<R: Runtime>(app: &AppHandle<R>, limit: usize) -> Result<Vec<CaptureI
                 .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0);
-            let (width, height) = xcap::image::image_dimensions(&path).unwrap_or((0, 0));
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            let (width, height) = match kind {
+                "image" => xcap::image::image_dimensions(&path).unwrap_or((0, 0)),
+                _ => meta
+                    .as_ref()
+                    .and_then(|d| std::fs::read_to_string(d.join(format!("{name}.meta.json"))).ok())
+                    .and_then(|s| serde_json::from_str::<VideoMeta>(&s).ok())
+                    .map(|m| (m.width, m.height))
+                    .unwrap_or((0, 0)),
+            };
             Some(CaptureItem {
+                kind: kind.into(),
                 file_name: path.file_name()?.to_string_lossy().into_owned(),
                 path: path.to_string_lossy().into_owned(),
                 width,
@@ -384,6 +482,7 @@ pub fn save_edited<R: Runtime>(
     std::fs::write(&path, png).map_err(|e| e.to_string())?;
 
     Ok(CaptureItem {
+        kind: "image".into(),
         file_name: file_name.to_string(),
         path: path.to_string_lossy().into_owned(),
         width: img.width(),
@@ -479,6 +578,11 @@ pub fn handle_protocol<R: Runtime>(
 ) {
     let app = ctx.app_handle().clone();
     let raw = request.uri().path().trim_start_matches('/').to_string();
+    let range = request
+        .headers()
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
     std::thread::spawn(move || {
         let path = percent_encoding::percent_decode_str(&raw)
             .decode_utf8_lossy()
@@ -496,8 +600,7 @@ pub fn handle_protocol<R: Runtime>(
                 .unwrap_or_else(not_found),
             Some(("capture", name)) => capture_path(&app, name)
                 .ok()
-                .and_then(|p| std::fs::read(p).ok())
-                .map(png_response)
+                .and_then(|p| serve_file(&p, range.as_deref()))
                 .unwrap_or_else(not_found),
             _ => not_found(),
         };
@@ -592,6 +695,7 @@ fn save_and_copy<R: Runtime>(app: &AppHandle<R>, img: &RgbaImage) -> Result<Capt
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
 
     Ok(CaptureItem {
+        kind: "image".into(),
         file_name: path.file_name().unwrap().to_string_lossy().into_owned(),
         path: path.to_string_lossy().into_owned(),
         width,
@@ -639,6 +743,59 @@ fn restore_main<R: Runtime>(app: &AppHandle<R>, visible: bool, err: &str) -> Res
     Err(err.to_string())
 }
 
+/// Serves a library file with the right type, honouring `Range` (video seeking).
+fn serve_file(path: &std::path::Path, range: Option<&str>) -> Option<Response<Cow<'static, [u8]>>> {
+    use std::io::{Read, Seek, SeekFrom};
+    const MAX_CHUNK: u64 = 4 * 1024 * 1024;
+
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let mime = match kind_of(&name)? {
+        "video" => "video/mp4",
+        "gif" => "image/gif",
+        _ => "image/png",
+    };
+    let mut file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let builder = Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+
+    if let Some((start, end)) = range.and_then(|r| parse_range(r, len)) {
+        let end = end.min(start + MAX_CHUNK - 1);
+        let mut buf = vec![0; (end - start + 1) as usize];
+        file.seek(SeekFrom::Start(start)).ok()?;
+        file.read_exact(&mut buf).ok()?;
+        return builder
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"))
+            .body(Cow::Owned(buf))
+            .ok();
+    }
+    let mut buf = Vec::with_capacity(len as usize);
+    file.read_to_end(&mut buf).ok()?;
+    builder.status(StatusCode::OK).body(Cow::Owned(buf)).ok()
+}
+
+/// `bytes=a-b`, `bytes=a-` or `bytes=-n` → inclusive (start, end) within `len`.
+fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
+    let spec = header.strip_prefix("bytes=")?.split(',').next()?.trim();
+    let (a, b) = spec.split_once('-')?;
+    if len == 0 {
+        return None;
+    }
+    let (start, end) = if a.is_empty() {
+        let n: u64 = b.parse().ok()?;
+        (len.saturating_sub(n), len - 1)
+    } else {
+        let start: u64 = a.parse().ok()?;
+        let end = if b.is_empty() { len - 1 } else { b.parse::<u64>().ok()?.min(len - 1) };
+        (start, end)
+    };
+    (start <= end && start < len).then_some((start, end))
+}
+
 fn png_response(bytes: Vec<u8>) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(StatusCode::OK)
@@ -676,6 +833,24 @@ mod tests {
         assert_eq!(got.len(), 2, "the window on the first monitor is dropped");
         assert_eq!((got[0].x, got[0].y, got[0].w, got[0].h), (0, 100, 280, 300));
         assert_eq!((got[1].x, got[1].y, got[1].w, got[1].h), (80, 0, 300, 250));
+    }
+
+    #[test]
+    fn ranges_are_parsed() {
+        assert_eq!(parse_range("bytes=0-99", 1000), Some((0, 99)));
+        assert_eq!(parse_range("bytes=500-", 1000), Some((500, 999)));
+        assert_eq!(parse_range("bytes=-100", 1000), Some((900, 999)));
+        assert_eq!(parse_range("bytes=900-5000", 1000), Some((900, 999)));
+        assert_eq!(parse_range("bytes=1000-", 1000), None);
+        assert_eq!(parse_range("items=0-1", 1000), None);
+    }
+
+    #[test]
+    fn kinds_come_from_extensions() {
+        assert_eq!(kind_of("a.PNG"), Some("image"));
+        assert_eq!(kind_of("a.mp4"), Some("video"));
+        assert_eq!(kind_of("a.gif"), Some("gif"));
+        assert_eq!(kind_of("a.json"), None);
     }
 
     #[test]

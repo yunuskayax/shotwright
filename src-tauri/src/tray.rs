@@ -13,6 +13,7 @@ const TRAY_ID: &str = "main";
 struct Labels {
     capture: &'static str,
     capture_window: &'static str,
+    record: &'static str,
     open: &'static str,
     settings: &'static str,
     quit: &'static str,
@@ -29,6 +30,7 @@ fn labels(app: &AppHandle) -> Labels {
         Labels {
             capture: "Alan yakala",
             capture_window: "Pencere yakala",
+            record: "Ekranı kaydet",
             open: "Shotwright'ı aç",
             settings: "Ayarlar",
             quit: "Çıkış",
@@ -37,6 +39,7 @@ fn labels(app: &AppHandle) -> Labels {
         Labels {
             capture: "Capture region",
             capture_window: "Capture window",
+            record: "Record screen",
             open: "Open Shotwright",
             settings: "Settings",
             quit: "Quit",
@@ -51,11 +54,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let region_key = pretty(&s.region_hotkey);
     let window_key = pretty(&s.window_hotkey);
     let window_key = (!window_key.is_empty()).then_some(window_key);
+    let video_key = pretty(&s.video_hotkey);
+    let video_key = (!video_key.is_empty()).then_some(video_key);
     Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "capture", l.capture, true, Some(region_key.as_str()))?,
             &MenuItem::with_id(app, "capture-window", l.capture_window, true, window_key.as_deref())?,
+            &MenuItem::with_id(app, "record", l.record, true, video_key.as_deref())?,
             &MenuItem::with_id(app, "open", l.open, true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "settings", l.settings, true, None::<&str>)?,
@@ -73,6 +79,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "capture" => crate::trigger_capture(app, crate::capture::Mode::Region),
             "capture-window" => crate::trigger_capture(app, crate::capture::Mode::Window),
+            "record" => crate::trigger_capture(app, crate::capture::Mode::Video),
             "open" => crate::show_main(app, None),
             "settings" => crate::show_main(app, Some("settings")),
             "quit" => app.exit(0),

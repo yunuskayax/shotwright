@@ -1,6 +1,8 @@
 //! Shotwright — Rust side of the app.
 
+mod audio;
 pub mod capture;
+mod recorder;
 mod settings;
 mod tray;
 
@@ -52,8 +54,37 @@ fn finish_capture(
     y: u32,
     width: u32,
     height: u32,
-) -> Result<CaptureItem, String> {
+) -> Result<Option<CaptureItem>, String> {
     capture::finish(&app, monitor, x, y, width, height)
+}
+
+/// State of the recording, for the control bar.
+#[tauri::command]
+fn recorder_status(app: AppHandle) -> recorder::Status {
+    recorder::status(&app)
+}
+
+#[tauri::command]
+fn recorder_start(app: AppHandle, options: recorder::StartOptions) -> Result<(), String> {
+    recorder::start(&app, options)
+}
+
+#[tauri::command]
+fn recorder_pause(app: AppHandle, paused: bool) -> Result<(), String> {
+    recorder::set_paused(&app, paused)
+}
+
+/// Stops and saves. Finishing the file can take a moment, so off the main thread.
+#[tauri::command]
+async fn recorder_stop(app: AppHandle) -> Result<CaptureItem, String> {
+    tauri::async_runtime::spawn_blocking(move || recorder::stop(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn recorder_cancel(app: AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || recorder::cancel(&app)).await;
 }
 
 /// Called by the overlay when the user presses Esc.
@@ -166,11 +197,17 @@ fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     if new.region_hotkey.trim().is_empty() {
         new.region_hotkey = settings::DEFAULT_REGION_HOTKEY.into();
     }
-    let hotkeys_changed =
-        new.region_hotkey != old.region_hotkey || new.window_hotkey != old.window_hotkey;
+    let hotkeys_changed = new.region_hotkey != old.region_hotkey
+        || new.window_hotkey != old.window_hotkey
+        || new.video_hotkey != old.video_hotkey;
     if hotkeys_changed {
-        if !new.window_hotkey.is_empty() && same_shortcut(&new.region_hotkey, &new.window_hotkey) {
-            return Err("The region and window shortcuts must be different".into());
+        let keys = [&new.region_hotkey, &new.window_hotkey, &new.video_hotkey];
+        for (i, a) in keys.iter().enumerate() {
+            for b in &keys[i + 1..] {
+                if !a.is_empty() && !b.is_empty() && same_shortcut(a, b) {
+                    return Err("Each capture shortcut must be different".into());
+                }
+            }
         }
         register_hotkeys(&app, &new).map_err(|e| {
             // Put the old ones back so capture keeps working.
@@ -218,6 +255,21 @@ pub fn show_main(app: &AppHandle, page: Option<&str>) {
 
 /// Starts a capture from the tray or a hotkey.
 pub fn trigger_capture(app: &AppHandle, mode: Mode) {
+    // The recording shortcut also stops a recording.
+    if mode == Mode::Video && recorder::is_busy(app) {
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if recorder::status(&app).state == "ready" {
+                recorder::cancel(&app);
+            } else if let Err(e) = recorder::stop(&app) {
+                eprintln!("stopping the recording failed: {e}");
+            }
+        });
+        return;
+    }
+    if recorder::is_busy(app) {
+        return; // no screenshots in the middle of a recording
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = capture::start(app, mode).await {
@@ -242,6 +294,9 @@ fn register_hotkeys(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let mut wanted = vec![(s.region_hotkey.as_str(), Mode::Region)];
     if !s.window_hotkey.trim().is_empty() {
         wanted.push((s.window_hotkey.as_str(), Mode::Window));
+    }
+    if !s.video_hotkey.trim().is_empty() {
+        wanted.push((s.video_hotkey.as_str(), Mode::Video));
     }
     let mut parsed = Vec::new();
     for (accel, mode) in wanted {
@@ -299,6 +354,7 @@ pub fn run() {
         .manage(CaptureState::default())
         .manage(SettingsState::default())
         .manage(Hotkeys::default())
+        .manage(recorder::RecorderState::default())
         .register_asynchronous_uri_scheme_protocol(capture::SCHEME, capture::handle_protocol)
         .setup(|app| {
             let handle = app.handle();
@@ -332,6 +388,11 @@ pub fn run() {
             start_capture,
             capture_windows,
             finish_capture,
+            recorder_status,
+            recorder_start,
+            recorder_pause,
+            recorder_stop,
+            recorder_cancel,
             cancel_capture,
             list_captures,
             open_capture,
@@ -369,6 +430,13 @@ mod tests {
             crate::settings::DEFAULT_WINDOW_HOTKEY
         ));
         assert!(super::same_shortcut("Ctrl+Shift+A", "control+shift+KeyA"));
+        let video: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+            crate::settings::DEFAULT_VIDEO_HOTKEY.parse();
+        assert!(video.is_ok());
+        assert!(!super::same_shortcut(
+            crate::settings::DEFAULT_REGION_HOTKEY,
+            crate::settings::DEFAULT_VIDEO_HOTKEY
+        ));
     }
 
     #[test]
