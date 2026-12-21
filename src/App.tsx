@@ -77,9 +77,9 @@ function App() {
     }
   }, [settings]);
 
-  const startCapture = async () => {
+  const startCapture = async (mode: "region" | "window" = "region") => {
     try {
-      await api.startCapture();
+      await api.startCapture(mode);
     } catch (e) {
       notify(t("home.captureFailed", { e: String(e) }));
     }

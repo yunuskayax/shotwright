@@ -22,7 +22,7 @@ const en = {
   "home.title": "New capture",
   "home.subtitle": "Capture anything on screen, mark it up, and it lands on your clipboard.",
   "home.region": "Region",
-  "home.regionHint": "Drag to select an area. {enter} takes the whole screen.",
+  "home.regionHint": "Drag to select an area, or click a window. {enter} takes the whole screen.",
   "home.window": "Window",
   "home.windowHint": "Click any window to capture it.",
   "home.video": "Video",
@@ -75,7 +75,8 @@ const en = {
   "ed.bringFront": "Bring to front",
 
   // overlay
-  "ov.help": "Drag to select · {enter} full screen · {esc} cancel",
+  "ov.help": "Drag to select · click a window · {enter} full screen · {esc} cancel",
+  "ov.helpWindow": "Click a window · {enter} full screen · {esc} cancel",
 
   // settings
   "set.title": "Settings",
@@ -92,6 +93,8 @@ const en = {
   "set.trayHint": "The capture shortcut keeps working while the window is closed.",
   "set.capture": "Capture",
   "set.hotkey": "Region capture shortcut",
+  "set.windowHotkey": "Window capture shortcut",
+  "set.off": "Off",
   "set.hotkeyHint": "Click and press the new key combination.",
   "set.hotkeyRecording": "Press keys…",
   "set.hotkeyReset": "Default",
@@ -143,7 +146,7 @@ const tr: Record<Key, string> = {
   "home.title": "Yeni yakalama",
   "home.subtitle": "Ekrandaki her şeyi yakala, üzerinde işaretle; sonuç doğrudan panona gelsin.",
   "home.region": "Alan",
-  "home.regionHint": "Sürükleyerek bir alan seç. {enter} tüm ekranı alır.",
+  "home.regionHint": "Sürükleyerek bir alan seç ya da bir pencereye tıkla. {enter} tüm ekranı alır.",
   "home.window": "Pencere",
   "home.windowHint": "Yakalamak için bir pencereye tıkla.",
   "home.video": "Video",
@@ -193,7 +196,8 @@ const tr: Record<Key, string> = {
   "ed.loadFailed": "Görüntü yüklenemedi",
   "ed.bringFront": "Öne getir",
 
-  "ov.help": "Seçmek için sürükle · {enter} tüm ekran · {esc} iptal",
+  "ov.help": "Seçmek için sürükle · pencereye tıkla · {enter} tüm ekran · {esc} iptal",
+  "ov.helpWindow": "Bir pencereye tıkla · {enter} tüm ekran · {esc} iptal",
 
   "set.title": "Ayarlar",
   "set.general": "Genel",
@@ -209,6 +213,8 @@ const tr: Record<Key, string> = {
   "set.trayHint": "Pencere kapalıyken de yakalama kısayolu çalışır.",
   "set.capture": "Yakalama",
   "set.hotkey": "Alan yakalama kısayolu",
+  "set.windowHotkey": "Pencere yakalama kısayolu",
+  "set.off": "Kapalı",
   "set.hotkeyHint": "Tıkla ve yeni tuş kombinasyonuna bas.",
   "set.hotkeyRecording": "Tuşlara bas…",
   "set.hotkeyReset": "Varsayılan",

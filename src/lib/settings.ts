@@ -9,6 +9,8 @@ export type Settings = {
   language: Language;
   theme: Theme;
   regionHotkey: string;
+  /** Empty when turned off. */
+  windowHotkey: string;
   saveDir: string | null;
   afterCapture: "editor" | "nothing";
   copyAfterCapture: boolean;

@@ -12,6 +12,7 @@ const TRAY_ID: &str = "main";
 
 struct Labels {
     capture: &'static str,
+    capture_window: &'static str,
     open: &'static str,
     settings: &'static str,
     quit: &'static str,
@@ -27,6 +28,7 @@ fn labels(app: &AppHandle) -> Labels {
     if turkish {
         Labels {
             capture: "Alan yakala",
+            capture_window: "Pencere yakala",
             open: "Shotwright'ı aç",
             settings: "Ayarlar",
             quit: "Çıkış",
@@ -34,6 +36,7 @@ fn labels(app: &AppHandle) -> Labels {
     } else {
         Labels {
             capture: "Capture region",
+            capture_window: "Capture window",
             open: "Open Shotwright",
             settings: "Settings",
             quit: "Quit",
@@ -43,14 +46,16 @@ fn labels(app: &AppHandle) -> Labels {
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let l = labels(app);
-    let hotkey = settings::get(app)
-        .region_hotkey
-        .replace("CommandOrControl", "Ctrl")
-        .replace("PrintScreen", "PrtSc");
+    let s = settings::get(app);
+    let pretty = |h: &str| h.replace("CommandOrControl", "Ctrl").replace("PrintScreen", "PrtSc");
+    let region_key = pretty(&s.region_hotkey);
+    let window_key = pretty(&s.window_hotkey);
+    let window_key = (!window_key.is_empty()).then_some(window_key);
     Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "capture", l.capture, true, Some(hotkey.as_str()))?,
+            &MenuItem::with_id(app, "capture", l.capture, true, Some(region_key.as_str()))?,
+            &MenuItem::with_id(app, "capture-window", l.capture_window, true, window_key.as_deref())?,
             &MenuItem::with_id(app, "open", l.open, true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "settings", l.settings, true, None::<&str>)?,
@@ -66,7 +71,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "capture" => crate::trigger_capture(app),
+            "capture" => crate::trigger_capture(app, crate::capture::Mode::Region),
+            "capture-window" => crate::trigger_capture(app, crate::capture::Mode::Window),
             "open" => crate::show_main(app, None),
             "settings" => crate::show_main(app, Some("settings")),
             "quit" => app.exit(0),

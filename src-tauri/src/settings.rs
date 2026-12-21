@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 pub const DEFAULT_REGION_HOTKEY: &str = "CommandOrControl+PrintScreen";
+pub const DEFAULT_WINDOW_HOTKEY: &str = "Shift+PrintScreen";
 
 /// What happens after a capture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +43,8 @@ pub struct Settings {
     pub theme: Theme,
     /// Global shortcut for a region capture, e.g. `CommandOrControl+PrintScreen`.
     pub region_hotkey: String,
+    /// Global shortcut for a window capture; empty turns it off.
+    pub window_hotkey: String,
     /// Where captures are saved; `None` means `Pictures/Shotwright`.
     pub save_dir: Option<String>,
     pub after_capture: AfterCapture,
@@ -64,6 +67,7 @@ impl Default for Settings {
             language: Language::System,
             theme: Theme::System,
             region_hotkey: DEFAULT_REGION_HOTKEY.into(),
+            window_hotkey: DEFAULT_WINDOW_HOTKEY.into(),
             save_dir: None,
             after_capture: AfterCapture::Editor,
             copy_after_capture: true,

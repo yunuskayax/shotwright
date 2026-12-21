@@ -25,9 +25,78 @@ use xcap::image::{
 pub const SCHEME: &str = "shot";
 const OVERLAY_PREFIX: &str = "overlay-";
 
-/// One frozen monitor image.
+/// One frozen monitor image, and the windows visible on it.
 struct Frozen {
     image: RgbaImage,
+    windows: Vec<WindowRect>,
+}
+
+/// How a capture was started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    /// Drag an area, or click a window.
+    Region,
+    /// Click a window.
+    Window,
+}
+
+impl Mode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Mode::Region => "region",
+            Mode::Window => "window",
+        }
+    }
+}
+
+/// A window's visible bounds on one monitor, in that monitor's physical pixels.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowRect {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub title: String,
+    pub app: String,
+}
+
+/// A top-level window in desktop coordinates (physical pixels).
+#[derive(Clone, Debug)]
+struct DesktopWindow {
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    title: String,
+    app: String,
+}
+
+/// Clips desktop windows (top-most first) to one monitor and makes them local
+/// to it. Windows that do not touch the monitor, or barely do, are dropped.
+fn windows_on_monitor(windows: &[DesktopWindow], mx: i32, my: i32, mw: u32, mh: u32) -> Vec<WindowRect> {
+    let (mr, mb) = (mx + mw as i32, my + mh as i32);
+    windows
+        .iter()
+        .filter_map(|w| {
+            let left = w.x.max(mx);
+            let top = w.y.max(my);
+            let right = (w.x + w.w as i32).min(mr);
+            let bottom = (w.y + w.h as i32).min(mb);
+            if right - left < 16 || bottom - top < 16 {
+                return None;
+            }
+            Some(WindowRect {
+                x: (left - mx) as u32,
+                y: (top - my) as u32,
+                w: (right - left) as u32,
+                h: (bottom - top) as u32,
+                title: w.title.clone(),
+                app: w.app.clone(),
+            })
+        })
+        .collect()
 }
 
 /// State of the capture currently on screen, if any.
@@ -38,6 +107,7 @@ pub struct CaptureState {
 
 struct Session {
     screens: Vec<Frozen>,
+    mode: Mode,
     main_was_visible: bool,
 }
 
@@ -81,7 +151,7 @@ pub fn captures_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 /// Starts a region capture. Safe to call from the hotkey or from the UI.
-pub async fn start<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+pub async fn start<R: Runtime>(app: AppHandle<R>, mode: Mode) -> Result<(), String> {
     let state = app.state::<CaptureState>();
     if state.session.lock().unwrap().is_some() {
         return Ok(()); // a capture is already on screen
@@ -133,17 +203,19 @@ pub async fn start<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
                 PhysicalSize::new(g.image.width(), g.image.height()),
             ));
         placements.push((pos, size));
-        screens.push(Frozen { image: g.image });
+        let windows = windows_on_monitor(&g.windows, g.x, g.y, g.image.width(), g.image.height());
+        screens.push(Frozen { image: g.image, windows });
     }
 
     *state.session.lock().unwrap() = Some(Session {
         screens,
+        mode,
         main_was_visible,
     });
 
     for (i, (pos, size)) in placements.into_iter().enumerate() {
         let label = format!("{OVERLAY_PREFIX}{i}");
-        let url = WebviewUrl::App(format!("index.html#/overlay?m={i}").into());
+        let url = WebviewUrl::App(format!("index.html#/overlay?m={i}&mode={}", mode.as_str()).into());
         let window = WebviewWindowBuilder::new(&app, &label, url)
             .title("Shotwright capture")
             .decorations(false)
@@ -199,6 +271,20 @@ pub fn finish<R: Runtime>(
     // Show the editor, or go back to how things were.
     show_main_if(app, open_editor || session.main_was_visible);
     Ok(item)
+}
+
+/// The windows on monitor `monitor` of the capture on screen, top-most first,
+/// and how the capture was started.
+pub fn windows<R: Runtime>(app: &AppHandle<R>, monitor: usize) -> (Mode, Vec<WindowRect>) {
+    let state = app.state::<CaptureState>();
+    let guard = state.session.lock().unwrap();
+    match guard.as_ref() {
+        Some(s) => (
+            s.mode,
+            s.screens.get(monitor).map(|f| f.windows.clone()).unwrap_or_default(),
+        ),
+        None => (Mode::Region, Vec::new()),
+    }
 }
 
 /// Throws the current capture away.
@@ -425,9 +511,35 @@ struct Grabbed {
     x: i32,
     y: i32,
     image: RgbaImage,
+    windows: Vec<DesktopWindow>,
+}
+
+/// Visible top-level windows of other apps, top-most first.
+fn list_windows() -> Vec<DesktopWindow> {
+    let own = std::process::id();
+    let Ok(all) = xcap::Window::all() else {
+        return Vec::new();
+    };
+    all.into_iter()
+        .filter(|w| w.pid().map(|p| p != own).unwrap_or(false))
+        .filter(|w| !w.is_minimized().unwrap_or(true))
+        .filter_map(|w| {
+            Some(DesktopWindow {
+                x: w.x().ok()?,
+                y: w.y().ok()?,
+                w: w.width().ok()?,
+                h: w.height().ok()?,
+                title: w.title().unwrap_or_default(),
+                app: w.app_name().unwrap_or_default(),
+            })
+        })
+        .filter(|w| w.w >= 16 && w.h >= 16)
+        .collect()
 }
 
 fn grab_monitors() -> Result<Vec<Grabbed>, String> {
+    // List windows first: it is quick and matches what the screens show.
+    let windows = list_windows();
     let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(monitors.len());
     for m in monitors {
@@ -436,6 +548,7 @@ fn grab_monitors() -> Result<Vec<Grabbed>, String> {
             x: m.x().unwrap_or(0),
             y: m.y().unwrap_or(0),
             image,
+            windows: windows.clone(),
         });
     }
     Ok(out)
@@ -545,4 +658,29 @@ fn not_found() -> Response<Cow<'static, [u8]>> {
 
 async fn tokio_sleep(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn win(x: i32, y: i32, w: u32, h: u32) -> DesktopWindow {
+        DesktopWindow { x, y, w, h, title: "t".into(), app: "a".into() }
+    }
+
+    #[test]
+    fn windows_are_clipped_and_made_local() {
+        // Second monitor at x = 1920, 2560 x 1440.
+        let list = [win(1800, 100, 400, 300), win(2000, -50, 300, 300), win(10, 10, 300, 300)];
+        let got = windows_on_monitor(&list, 1920, 0, 2560, 1440);
+        assert_eq!(got.len(), 2, "the window on the first monitor is dropped");
+        assert_eq!((got[0].x, got[0].y, got[0].w, got[0].h), (0, 100, 280, 300));
+        assert_eq!((got[1].x, got[1].y, got[1].w, got[1].h), (80, 0, 300, 250));
+    }
+
+    #[test]
+    fn slivers_are_ignored() {
+        let got = windows_on_monitor(&[win(1910, 0, 20, 500)], 1920, 0, 2560, 1440);
+        assert!(got.is_empty());
+    }
 }

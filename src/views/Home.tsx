@@ -2,13 +2,13 @@ import { AppWindow, Copy, FolderOpen, ImagePlus, Pencil, Scan, Video } from "luc
 import { api, captureUrl, CaptureItem, formatTime } from "../lib/api";
 import { useT, withNodes } from "../lib/i18n";
 import { resolvedLanguage, useAppState } from "../lib/settings";
-import { DEFAULT_HOTKEY } from "./Settings";
+import { DEFAULT_HOTKEY, DEFAULT_WINDOW_HOTKEY } from "./Settings";
 
 type Props = {
   items: CaptureItem[];
   /** Show only the newest captures, with the capture cards above. */
   compact: boolean;
-  onCapture: () => void;
+  onCapture: (mode: "region" | "window") => void;
   onEdit: (item: CaptureItem) => void;
   onShowAll: () => void;
   notify: (message: string) => void;
@@ -40,6 +40,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
   const app = useAppState();
   const locale = resolvedLanguage(app) === "tr" ? "tr-TR" : "en-US";
   const hotkey = app.settings?.regionHotkey ?? DEFAULT_HOTKEY;
+  const windowHotkey = app.settings ? app.settings.windowHotkey : DEFAULT_WINDOW_HOTKEY;
   const shown = compact ? items.slice(0, RECENT) : items;
 
   const copy = async (item: CaptureItem) => {
@@ -59,7 +60,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
           <p className="sub">{t("home.subtitle")}</p>
 
           <div className="capture-grid">
-            <button className="capture-card hero" onClick={onCapture}>
+            <button className="capture-card hero" onClick={() => onCapture("region")}>
               <span className="card-icon">
                 <Scan size={20} />
               </span>
@@ -69,13 +70,17 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                 <Keys accel={hotkey} />
               </span>
             </button>
-            <button className="capture-card" disabled>
-              <span className="soon">{t("common.soon")}</span>
+            <button className="capture-card" onClick={() => onCapture("window")}>
               <span className="card-icon">
                 <AppWindow size={20} />
               </span>
               <span className="card-title">{t("home.window")}</span>
               <span className="card-hint">{t("home.windowHint")}</span>
+              {windowHotkey && (
+                <span className="card-key">
+                  <Keys accel={windowHotkey} />
+                </span>
+              )}
             </button>
             <button className="capture-card" disabled>
               <span className="soon">{t("common.soon")}</span>

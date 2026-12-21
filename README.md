@@ -4,14 +4,16 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 
 **Website:** [shotwright.dev](https://shotwright.dev)
 
-> **Status:** early development. Region capture, the editor, settings and auto-update work; window capture and video recording are next.
+> **Status:** early development. Region and window capture, the editor, settings and auto-update work; video recording is next.
 
 ## What works today
 
 - **Region capture** with <kbd>Ctrl</kbd>+<kbd>PrtSc</kbd> from anywhere, or from the app window
   - every monitor is frozen while you select, so menus and tooltips stay put
   - magnifier with pixel coordinates, crosshair guides and a live size label
+  - click a window instead of dragging to capture just that window
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
+- **Window capture** with <kbd>Shift</kbd>+<kbd>PrtSc</kbd>: the window under the pointer is highlighted, click to take it
 - The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`, then opens in the editor
 - **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, speech bubbles, numbered steps, blur/pixelate and crop
   - insert other images from a file or the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd>)
@@ -59,7 +61,7 @@ Windows is the first target; macOS and Linux will follow.
 
 ## Roadmap
 
-1. **Capture + editor:** ~~region capture, hotkey, copy and save, annotation editor~~ ✓, window capture, tray icon
+1. **Capture + editor:** ~~region capture, window capture, hotkeys, tray icon, copy and save, annotation editor~~ ✓
 2. **Library:** history, tags, search, drag and drop
 3. **Video:** screen recording with audio, MP4/GIF export, trimming
 4. **Advanced:** scrolling capture, OCR, styles, upload targets

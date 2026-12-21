@@ -140,3 +140,57 @@ html.is-overlay #root {
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 4px;
 }
+
+/* Window under the pointer. The shadow darkens everything else. */
+.win-hl {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+  outline: 2px dashed rgba(255, 255, 255, 0.85);
+  outline-offset: -2px;
+  pointer-events: none;
+}
+
+.win-hl.window {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  background: rgba(255, 90, 54, 0.08);
+}
+
+.win-label {
+  position: absolute;
+  left: 0;
+  top: -30px;
+  display: flex;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(20, 20, 20, 0.88);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.win-hl.window .win-label {
+  background: var(--accent);
+}
+
+.win-label b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.win-label span {
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.win-label.inside {
+  top: 6px;
+  left: 6px;
+}
+
+.overlay.window {
+  cursor: pointer;
+}

@@ -1,10 +1,12 @@
 //! Shotwright — Rust side of the app.
 
-mod capture;
+pub mod capture;
 mod settings;
 mod tray;
 
-use capture::{Asset, CaptureItem, CaptureState};
+use std::sync::Mutex;
+
+use capture::{Asset, CaptureItem, CaptureState, Mode, WindowRect};
 use settings::{Settings, SettingsState};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -29,10 +31,16 @@ fn system_locale() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en-US".into())
 }
 
-/// Freezes the screens and opens the region selection overlay.
+/// Freezes the screens and opens the selection overlay.
 #[tauri::command]
-async fn start_capture(app: AppHandle) -> Result<(), String> {
-    capture::start(app).await
+async fn start_capture(app: AppHandle, mode: Option<Mode>) -> Result<(), String> {
+    capture::start(app, mode.unwrap_or(Mode::Region)).await
+}
+
+/// For the overlay: how the capture was started and the windows on its monitor.
+#[tauri::command]
+fn capture_windows(app: AppHandle, monitor: usize) -> (Mode, Vec<WindowRect>) {
+    capture::windows(&app, monitor)
 }
 
 /// Called by the overlay with the chosen area, in physical pixels of that monitor.
@@ -158,10 +166,15 @@ fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     if new.region_hotkey.trim().is_empty() {
         new.region_hotkey = settings::DEFAULT_REGION_HOTKEY.into();
     }
-    if new.region_hotkey != old.region_hotkey {
-        register_hotkey(&app, &new.region_hotkey).map_err(|e| {
-            // Put the old one back so capture keeps working.
-            let _ = register_hotkey(&app, &old.region_hotkey);
+    let hotkeys_changed =
+        new.region_hotkey != old.region_hotkey || new.window_hotkey != old.window_hotkey;
+    if hotkeys_changed {
+        if !new.window_hotkey.is_empty() && same_shortcut(&new.region_hotkey, &new.window_hotkey) {
+            return Err("The region and window shortcuts must be different".into());
+        }
+        register_hotkeys(&app, &new).map_err(|e| {
+            // Put the old ones back so capture keeps working.
+            let _ = register_hotkeys(&app, &old);
             format!("This shortcut cannot be used: {e}")
         })?;
     }
@@ -181,7 +194,7 @@ fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     }
 
     settings::store(&app, &new)?;
-    if new.language != old.language || new.region_hotkey != old.region_hotkey {
+    if new.language != old.language || hotkeys_changed {
         tray::refresh(&app);
     }
     let _ = app.emit("settings-changed", &new);
@@ -203,22 +216,51 @@ pub fn show_main(app: &AppHandle, page: Option<&str>) {
     }
 }
 
-/// Starts a capture from the tray or the hotkey.
-pub fn trigger_capture(app: &AppHandle) {
+/// Starts a capture from the tray or a hotkey.
+pub fn trigger_capture(app: &AppHandle, mode: Mode) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = capture::start(app).await {
+        if let Err(e) = capture::start(app, mode).await {
             eprintln!("capture failed: {e}");
         }
     });
 }
 
-/// Replaces the global capture shortcut.
-fn register_hotkey(app: &AppHandle, accelerator: &str) -> Result<(), String> {
-    let shortcut: Shortcut = accelerator.parse().map_err(|e| format!("{e}"))?;
+/// Which capture each registered global shortcut starts.
+#[derive(Default)]
+struct Hotkeys(Mutex<Vec<(Shortcut, Mode)>>);
+
+fn same_shortcut(a: &str, b: &str) -> bool {
+    match (a.parse::<Shortcut>(), b.parse::<Shortcut>()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.eq_ignore_ascii_case(b),
+    }
+}
+
+/// Replaces the global capture shortcuts with the ones in `s`.
+fn register_hotkeys(app: &AppHandle, s: &Settings) -> Result<(), String> {
+    let mut wanted = vec![(s.region_hotkey.as_str(), Mode::Region)];
+    if !s.window_hotkey.trim().is_empty() {
+        wanted.push((s.window_hotkey.as_str(), Mode::Window));
+    }
+    let mut parsed = Vec::new();
+    for (accel, mode) in wanted {
+        let shortcut: Shortcut = accel.parse().map_err(|e| format!("{accel}: {e}"))?;
+        parsed.push((shortcut, mode));
+    }
+
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    gs.register(shortcut).map_err(|e| e.to_string())
+    let mut registered = Vec::new();
+    let mut error = None;
+    for (shortcut, mode) in parsed {
+        match gs.register(shortcut) {
+            Ok(()) => registered.push((shortcut, mode)),
+            Err(e) => error = Some(format!("{shortcut}: {e}")),
+        }
+    }
+    *app.state::<Hotkeys>().0.lock().unwrap() = registered;
+    error.map_or(Ok(()), Err)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -236,26 +278,36 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().arg(HIDDEN_ARG).build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    // Only the capture shortcut is ever registered.
-                    if event.state() == ShortcutState::Pressed {
-                        trigger_capture(app);
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let mode = app
+                        .state::<Hotkeys>()
+                        .0
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .find(|(s, _)| s == shortcut)
+                        .map(|(_, m)| *m);
+                    if let Some(mode) = mode {
+                        trigger_capture(app, mode);
                     }
                 })
                 .build(),
         )
         .manage(CaptureState::default())
         .manage(SettingsState::default())
+        .manage(Hotkeys::default())
         .register_asynchronous_uri_scheme_protocol(capture::SCHEME, capture::handle_protocol)
         .setup(|app| {
             let handle = app.handle();
             let loaded = settings::load(handle);
             *handle.state::<SettingsState>().0.lock().unwrap() = loaded.clone();
 
-            if let Err(e) = register_hotkey(handle, &loaded.region_hotkey) {
-                eprintln!("could not register {}: {e}", loaded.region_hotkey);
-                // Fall back to the default if a saved shortcut stopped working.
-                let _ = register_hotkey(handle, settings::DEFAULT_REGION_HOTKEY);
+            if let Err(e) = register_hotkeys(handle, &loaded) {
+                // Whatever could be registered is; the rest is reported here.
+                eprintln!("could not register a capture shortcut: {e}");
             }
 
             tray::create(handle)?;
@@ -278,6 +330,7 @@ pub fn run() {
             app_version,
             system_locale,
             start_capture,
+            capture_windows,
             finish_capture,
             cancel_capture,
             list_captures,
@@ -304,6 +357,18 @@ mod tests {
         let parsed: Result<tauri_plugin_global_shortcut::Shortcut, _> =
             crate::settings::DEFAULT_REGION_HOTKEY.parse();
         assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn default_window_shortcut_parses_and_differs() {
+        let parsed: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+            crate::settings::DEFAULT_WINDOW_HOTKEY.parse();
+        assert!(parsed.is_ok());
+        assert!(!super::same_shortcut(
+            crate::settings::DEFAULT_REGION_HOTKEY,
+            crate::settings::DEFAULT_WINDOW_HOTKEY
+        ));
+        assert!(super::same_shortcut("Ctrl+Shift+A", "control+shift+KeyA"));
     }
 
     #[test]

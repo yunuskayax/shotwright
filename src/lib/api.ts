@@ -23,7 +23,7 @@ export const assetUrl = (id: string) => convertFileSrc(`asset/${id}`, "shot");
 
 export const api = {
   version: () => invoke<string>("app_version"),
-  startCapture: () => invoke<void>("start_capture"),
+  startCapture: (mode: "region" | "window" = "region") => invoke<void>("start_capture", { mode }),
   list: () => invoke<CaptureItem[]>("list_captures"),
   open: (fileName: string) => invoke<void>("open_capture", { fileName }),
   reveal: (fileName: string) => invoke<void>("reveal_capture", { fileName }),
