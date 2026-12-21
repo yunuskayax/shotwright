@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 export type CaptureItem = {
+  kind: "image" | "video" | "gif";
   fileName: string;
   path: string;
   width: number;
@@ -21,9 +22,11 @@ export type Asset = { id: string; width: number; height: number };
 
 export const assetUrl = (id: string) => convertFileSrc(`asset/${id}`, "shot");
 
+export type CaptureMode = "region" | "window" | "video";
+
 export const api = {
   version: () => invoke<string>("app_version"),
-  startCapture: (mode: "region" | "window" = "region") => invoke<void>("start_capture", { mode }),
+  startCapture: (mode: CaptureMode = "region") => invoke<void>("start_capture", { mode }),
   list: () => invoke<CaptureItem[]>("list_captures"),
   open: (fileName: string) => invoke<void>("open_capture", { fileName }),
   reveal: (fileName: string) => invoke<void>("reveal_capture", { fileName }),

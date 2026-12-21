@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, Globe, Images, Info, Scan, Settings2 } from "lucide-react";
-import { api, CaptureItem } from "./lib/api";
+import { api, CaptureItem, CaptureMode } from "./lib/api";
 import { useT } from "./lib/i18n";
 import { useAppState } from "./lib/settings";
 import { checkForUpdate, installUpdate, useUpdate } from "./lib/updater";
@@ -10,6 +10,7 @@ import Home from "./views/Home";
 import SettingsPage from "./views/Settings";
 import About from "./views/About";
 import Editor from "./editor/Editor";
+import VideoView from "./views/VideoView";
 import "./App.css";
 
 type Page = "home" | "library" | "settings" | "about";
@@ -77,13 +78,25 @@ function App() {
     }
   }, [settings]);
 
-  const startCapture = async (mode: "region" | "window" = "region") => {
+  const startCapture = async (mode: CaptureMode = "region") => {
     try {
       await api.startCapture(mode);
     } catch (e) {
       notify(t("home.captureFailed", { e: String(e) }));
     }
   };
+
+  if (view.kind === "editor" && view.item.kind !== "image") {
+    return (
+      <VideoView
+        item={view.item}
+        onBack={() => {
+          setView({ kind: view.from });
+          refresh();
+        }}
+      />
+    );
+  }
 
   if (view.kind === "editor") {
     return (

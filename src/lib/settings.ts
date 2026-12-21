@@ -11,6 +11,13 @@ export type Settings = {
   regionHotkey: string;
   /** Empty when turned off. */
   windowHotkey: string;
+  /** Starts and stops a recording; empty when turned off. */
+  videoHotkey: string;
+  videoFormat: "mp4" | "gif";
+  videoFps: number;
+  recordSystemAudio: boolean;
+  recordMicrophone: boolean;
+  recordCursor: boolean;
   saveDir: string | null;
   afterCapture: "editor" | "nothing";
   copyAfterCapture: boolean;

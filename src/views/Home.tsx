@@ -1,14 +1,14 @@
-import { AppWindow, Copy, FolderOpen, ImagePlus, Pencil, Scan, Video } from "lucide-react";
-import { api, captureUrl, CaptureItem, formatTime } from "../lib/api";
+import { AppWindow, Copy, FolderOpen, ImagePlus, Pencil, Play, Scan, Video } from "lucide-react";
+import { api, captureUrl, CaptureItem, CaptureMode, formatTime } from "../lib/api";
 import { useT, withNodes } from "../lib/i18n";
 import { resolvedLanguage, useAppState } from "../lib/settings";
-import { DEFAULT_HOTKEY, DEFAULT_WINDOW_HOTKEY } from "./Settings";
+import { DEFAULT_HOTKEY, DEFAULT_VIDEO_HOTKEY, DEFAULT_WINDOW_HOTKEY } from "./Settings";
 
 type Props = {
   items: CaptureItem[];
   /** Show only the newest captures, with the capture cards above. */
   compact: boolean;
-  onCapture: (mode: "region" | "window") => void;
+  onCapture: (mode: CaptureMode) => void;
   onEdit: (item: CaptureItem) => void;
   onShowAll: () => void;
   notify: (message: string) => void;
@@ -41,6 +41,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
   const locale = resolvedLanguage(app) === "tr" ? "tr-TR" : "en-US";
   const hotkey = app.settings?.regionHotkey ?? DEFAULT_HOTKEY;
   const windowHotkey = app.settings ? app.settings.windowHotkey : DEFAULT_WINDOW_HOTKEY;
+  const videoHotkey = app.settings ? app.settings.videoHotkey : DEFAULT_VIDEO_HOTKEY;
   const shown = compact ? items.slice(0, RECENT) : items;
 
   const copy = async (item: CaptureItem) => {
@@ -82,13 +83,17 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                 </span>
               )}
             </button>
-            <button className="capture-card" disabled>
-              <span className="soon">{t("common.soon")}</span>
-              <span className="card-icon">
+            <button className="capture-card" onClick={() => onCapture("video")}>
+              <span className="card-icon rec">
                 <Video size={20} />
               </span>
               <span className="card-title">{t("home.video")}</span>
               <span className="card-hint">{t("home.videoHint")}</span>
+              {videoHotkey && (
+                <span className="card-key">
+                  <Keys accel={videoHotkey} />
+                </span>
+              )}
             </button>
           </div>
         </section>
@@ -126,23 +131,32 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                   onClick={() => onEdit(item)}
                   onKeyDown={(e) => e.key === "Enter" && onEdit(item)}
                 >
-                  <img src={captureUrl(item)} alt={item.fileName} loading="lazy" draggable={false} />
+                  {item.kind === "video" ? (
+                    <video src={`${captureUrl(item)}#t=0.5`} muted preload="metadata" />
+                  ) : (
+                    <img src={captureUrl(item)} alt={item.fileName} loading="lazy" draggable={false} />
+                  )}
+                  {item.kind !== "image" && (
+                    <span className="kind-badge">
+                      <Play size={11} fill="currentColor" /> {item.kind === "gif" ? "GIF" : "MP4"}
+                    </span>
+                  )}
                   <div className="thumb-actions" onClick={(e) => e.stopPropagation()}>
-                    <button title={t("common.edit")} onClick={() => onEdit(item)}>
-                      <Pencil size={15} />
+                    <button title={item.kind === "image" ? t("common.edit") : t("video.play")} onClick={() => onEdit(item)}>
+                      {item.kind === "image" ? <Pencil size={15} /> : <Play size={15} />}
                     </button>
-                    <button title={t("common.copy")} onClick={() => copy(item)}>
-                      <Copy size={15} />
-                    </button>
+                    {item.kind === "image" && (
+                      <button title={t("common.copy")} onClick={() => copy(item)}>
+                        <Copy size={15} />
+                      </button>
+                    )}
                     <button title={t("common.showInFolder")} onClick={() => api.reveal(item.fileName)}>
                       <FolderOpen size={15} />
                     </button>
                   </div>
                 </div>
                 <div className="meta">
-                  <span>
-                    {item.width} × {item.height}
-                  </span>
+                  <span>{item.width > 0 ? `${item.width} × ${item.height}` : item.kind.toUpperCase()}</span>
                   <span className="muted">{formatTime(item.createdMs, locale)}</span>
                 </div>
               </li>

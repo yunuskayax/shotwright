@@ -7,6 +7,7 @@ import { checkForUpdate, useUpdate } from "../lib/updater";
 
 export const DEFAULT_HOTKEY = "CommandOrControl+PrintScreen";
 export const DEFAULT_WINDOW_HOTKEY = "Shift+PrintScreen";
+export const DEFAULT_VIDEO_HOTKEY = "CommandOrControl+Shift+PrintScreen";
 
 /** Shortcut as people read it: `Ctrl + PrtSc`. */
 export function formatHotkey(accel: string) {
@@ -255,6 +256,73 @@ export default function SettingsPage({ notify }: { notify: (m: string) => void }
           </div>
         </div>
         {error && <p className="form-error">{error}</p>}
+      </section>
+
+      <section className="group">
+        <h2>{t("set.video")}</h2>
+        <div className="rows">
+          <div className="row">
+            <div className="row-text">
+              <span>{t("set.videoHotkey")}</span>
+              <span className="row-hint">{t("set.videoHotkeyHint")}</span>
+            </div>
+            <div className="row-actions">
+              <HotkeyRecorder value={settings.videoHotkey} onChange={(videoHotkey) => change({ videoHotkey })} />
+              {settings.videoHotkey && (
+                <button className="btn ghost" onClick={() => change({ videoHotkey: "" })}>
+                  {t("set.off")}
+                </button>
+              )}
+              {settings.videoHotkey !== DEFAULT_VIDEO_HOTKEY && (
+                <button
+                  className="icon-btn"
+                  title={t("set.hotkeyReset")}
+                  onClick={() => change({ videoHotkey: DEFAULT_VIDEO_HOTKEY })}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="row">
+            <span>{t("set.videoFormat")}</span>
+            <Segmented
+              value={settings.videoFormat}
+              onChange={(videoFormat) => change({ videoFormat })}
+              options={[
+                { value: "mp4", label: "MP4" },
+                { value: "gif", label: "GIF" },
+              ]}
+            />
+          </div>
+          <div className="row">
+            <div className="row-text">
+              <span>{t("set.videoFps")}</span>
+              <span className="row-hint">{t("set.videoFpsHint")}</span>
+            </div>
+            <Segmented
+              value={String(settings.videoFps)}
+              onChange={(v) => change({ videoFps: Number(v) })}
+              options={[
+                { value: "15", label: "15" },
+                { value: "30", label: "30" },
+                { value: "60", label: "60" },
+              ]}
+            />
+          </div>
+          <div className="row">
+            <span>{t("set.recordSystemAudio")}</span>
+            <Switch on={settings.recordSystemAudio} onChange={(v) => change({ recordSystemAudio: v })} />
+          </div>
+          <div className="row">
+            <span>{t("set.recordMicrophone")}</span>
+            <Switch on={settings.recordMicrophone} onChange={(v) => change({ recordMicrophone: v })} />
+          </div>
+          <div className="row">
+            <span>{t("set.recordCursor")}</span>
+            <Switch on={settings.recordCursor} onChange={(v) => change({ recordCursor: v })} />
+          </div>
+        </div>
       </section>
 
       <section className="group">

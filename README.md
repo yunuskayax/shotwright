@@ -4,7 +4,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 
 **Website:** [shotwright.dev](https://shotwright.dev)
 
-> **Status:** early development. Region and window capture, the editor, settings and auto-update work; video recording is next.
+> **Status:** early development. Screenshots, the editor, screen recording, settings and auto-update work.
 
 ## What works today
 
@@ -14,6 +14,11 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - click a window instead of dragging to capture just that window
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
 - **Window capture** with <kbd>Shift</kbd>+<kbd>PrtSc</kbd>: the window under the pointer is highlighted, click to take it
+- **Screen recording** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>PrtSc</kbd> (press again to stop)
+  - record an area or a window to **MP4** (H.264, with system sound and/or microphone) or **GIF**
+  - pause, resume, stop or discard from a small control bar; a frame shows what is being recorded
+  - the bar and the frame never show up in the recording
+  - uses Windows Graphics Capture and Media Foundation, so nothing extra has to be installed
 - The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`, then opens in the editor
 - **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, speech bubbles, numbered steps, blur/pixelate and crop
   - insert other images from a file or the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd>)
@@ -53,8 +58,9 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 | UI | React 19 + TypeScript + Vite |
 | Screenshots | `xcap` crate |
 | Editor canvas | Konva.js (`react-konva`) |
-| Video | Windows Graphics Capture / bundled ffmpeg |
-| GIF | `gifski` |
+| Video | Windows Graphics Capture + Media Foundation (`windows-capture`) |
+| Audio | WASAPI loopback and microphone (`cpal`) |
+| GIF | `gif` |
 | Library | SQLite |
 
 Windows is the first target; macOS and Linux will follow.
@@ -63,7 +69,7 @@ Windows is the first target; macOS and Linux will follow.
 
 1. **Capture + editor:** ~~region capture, window capture, hotkeys, tray icon, copy and save, annotation editor~~ ✓
 2. **Library:** history, tags, search, drag and drop
-3. **Video:** screen recording with audio, MP4/GIF export, trimming
+3. **Video:** ~~screen recording with audio, MP4/GIF export~~ ✓, trimming
 4. **Advanced:** scrolling capture, OCR, styles, upload targets
 5. **Distribution:** signed installers, auto-update, winget and Scoop packages
 

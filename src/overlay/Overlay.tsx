@@ -9,7 +9,7 @@ type Point = { x: number; y: number };
 type Rect = { x: number; y: number; w: number; h: number };
 /** A window on this monitor, in physical pixels; top-most first. */
 type Win = Rect & { title: string; app: string };
-type Mode = "region" | "window";
+type Mode = "region" | "window" | "video";
 
 /** Each physical pixel is drawn this many CSS pixels wide in the magnifier. */
 const LENS_PIXEL = 8;
@@ -26,7 +26,8 @@ function monitorIndex(): number {
 }
 
 function captureMode(): Mode {
-  return hashParams().get("mode") === "window" ? "window" : "region";
+  const m = hashParams().get("mode");
+  return m === "window" || m === "video" ? m : "region";
 }
 
 /** "Chrome — Inbox" style label for a window. */
@@ -223,14 +224,14 @@ export default function Overlay() {
         <div className="dim" />
       )}
 
-      {cursor && !selection && mode === "region" && (
+      {cursor && !selection && mode !== "window" && (
         <>
           <div className="guide guide-x" style={{ top: cursor.y }} />
           <div className="guide guide-y" style={{ left: cursor.x }} />
         </>
       )}
 
-      {showMagnifier && mode === "region" && cursor && natural.w > 0 && !busy && (
+      {showMagnifier && mode !== "window" && cursor && natural.w > 0 && !busy && (
         <Magnifier
           src={src}
           cursor={cursor}
@@ -241,7 +242,7 @@ export default function Overlay() {
 
       {!anchor && !busy && (
         <div className="help">
-          {withNodes(t(mode === "window" ? "ov.helpWindow" : "ov.help"), {
+          {withNodes(t(mode === "window" ? "ov.helpWindow" : mode === "video" ? "ov.helpVideo" : "ov.help"), {
             enter: <kbd>Enter</kbd>,
             esc: <kbd>Esc</kbd>,
           })}
