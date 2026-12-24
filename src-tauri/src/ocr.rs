@@ -53,7 +53,7 @@ pub fn recognize(img: &RgbaImage) -> Result<String, String> {
 
     let err = |e: windows::core::Error| e.message().to_string();
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .or_else(|_| OcrEngine::TryCreateFromLanguage(&Language::CreateLanguage(&HSTRING::from("en-US")).map_err(err)?))
+        .or_else(|_| OcrEngine::TryCreateFromLanguage(&Language::CreateLanguage(&HSTRING::from("en-US"))?))
         .map_err(|_| "Windows has no OCR language installed. Add one under Settings › Time & language › Language.".to_string())?;
 
     let max = OcrEngine::MaxImageDimension().unwrap_or(2600);
