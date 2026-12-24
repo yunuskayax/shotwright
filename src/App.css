@@ -941,3 +941,11 @@ kbd {
 .editor.video-view {
   grid-template-rows: 56px minmax(0, 1fr) auto;
 }
+
+.capture-grid > .capture-card.hero {
+  grid-row: span 2;
+}
+
+.capture-grid > .capture-card:not(.hero) {
+  min-height: 128px;
+}

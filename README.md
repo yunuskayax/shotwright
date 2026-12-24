@@ -14,6 +14,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - click a window instead of dragging to capture just that window
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
 - **Window capture** with <kbd>Shift</kbd>+<kbd>PrtSc</kbd>: the window under the pointer is highlighted, click to take it
+- **Scrolling capture** from the home page or the tray: select an area (or click a window) and Shotwright scrolls it and joins the pictures into one tall image; sticky headers are kept once, <kbd>Esc</kbd> stops early
 - **Screen recording** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>PrtSc</kbd> (press again to stop)
   - record an area or a window to **MP4** (H.264, with system sound and/or microphone) or **GIF**
   - pause, resume, stop or discard from a small control bar; a frame shows what is being recorded

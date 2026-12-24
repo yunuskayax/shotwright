@@ -9,7 +9,7 @@ type Point = { x: number; y: number };
 type Rect = { x: number; y: number; w: number; h: number };
 /** A window on this monitor, in physical pixels; top-most first. */
 type Win = Rect & { title: string; app: string };
-type Mode = "region" | "window" | "video";
+type Mode = "region" | "window" | "video" | "scroll";
 
 /** Each physical pixel is drawn this many CSS pixels wide in the magnifier. */
 const LENS_PIXEL = 8;
@@ -27,7 +27,7 @@ function monitorIndex(): number {
 
 function captureMode(): Mode {
   const m = hashParams().get("mode");
-  return m === "window" || m === "video" ? m : "region";
+  return m === "window" || m === "video" || m === "scroll" ? m : "region";
 }
 
 /** "Chrome — Inbox" style label for a window. */
@@ -242,7 +242,7 @@ export default function Overlay() {
 
       {!anchor && !busy && (
         <div className="help">
-          {withNodes(t(mode === "window" ? "ov.helpWindow" : mode === "video" ? "ov.helpVideo" : "ov.help"), {
+          {withNodes(t(mode === "window" ? "ov.helpWindow" : mode === "video" ? "ov.helpVideo" : mode === "scroll" ? "ov.helpScroll" : "ov.help"), {
             enter: <kbd>Enter</kbd>,
             esc: <kbd>Esc</kbd>,
           })}

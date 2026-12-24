@@ -44,6 +44,8 @@ pub enum Mode {
     Window,
     /// Pick an area or a window to record.
     Video,
+    /// Pick an area or a window to scroll through and capture whole.
+    Scroll,
 }
 
 impl Mode {
@@ -52,6 +54,7 @@ impl Mode {
             Mode::Region => "region",
             Mode::Window => "window",
             Mode::Video => "video",
+            Mode::Scroll => "scroll",
         }
     }
 }
@@ -287,7 +290,19 @@ pub fn finish<R: Runtime>(
         return Ok(None);
     }
 
-    let cropped = imageops::crop_imm(img, x, y, width, height).to_image();
+    let cropped = if session.mode == Mode::Scroll {
+        // The overlay windows must be gone before the page can be scrolled.
+        std::thread::sleep(Duration::from_millis(350));
+        match crate::scroll::run(frozen.origin, x, y, width, height) {
+            Ok(img) => img,
+            Err(e) => {
+                show_main_if(app, session.main_was_visible);
+                return Err(e);
+            }
+        }
+    } else {
+        imageops::crop_imm(img, x, y, width, height).to_image()
+    };
 
     let result = save_and_copy(app, &cropped);
     let item = match result {

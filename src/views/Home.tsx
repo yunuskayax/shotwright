@@ -1,4 +1,4 @@
-import { AppWindow, Copy, FolderOpen, ImagePlus, Pencil, Play, Scan, Video } from "lucide-react";
+import { AppWindow, ArrowDownToLine, Copy, FolderOpen, ImagePlus, Pencil, Play, Scan, Video } from "lucide-react";
 import { api, captureUrl, CaptureItem, CaptureMode, formatTime } from "../lib/api";
 import { useT, withNodes } from "../lib/i18n";
 import { resolvedLanguage, useAppState } from "../lib/settings";
@@ -94,6 +94,13 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
                   <Keys accel={videoHotkey} />
                 </span>
               )}
+            </button>
+            <button className="capture-card" onClick={() => onCapture("scroll")}>
+              <span className="card-icon">
+                <ArrowDownToLine size={20} />
+              </span>
+              <span className="card-title">{t("home.scroll")}</span>
+              <span className="card-hint">{t("home.scrollHint")}</span>
             </button>
           </div>
         </section>

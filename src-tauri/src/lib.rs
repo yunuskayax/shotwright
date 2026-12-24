@@ -3,6 +3,7 @@
 mod audio;
 pub mod capture;
 mod recorder;
+mod scroll;
 mod trim;
 mod settings;
 mod tray;
