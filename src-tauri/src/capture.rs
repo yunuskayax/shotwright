@@ -429,6 +429,83 @@ pub fn list<R: Runtime>(app: &AppHandle<R>, limit: usize) -> Result<Vec<CaptureI
     Ok(items)
 }
 
+/// Length and possible cut points of a recording.
+pub fn media_info<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<crate::trim::MediaInfo, String> {
+    let path = capture_path(app, file_name)?;
+    match kind_of(file_name) {
+        Some("video") => crate::trim::mp4_info(&path),
+        Some("gif") => crate::trim::gif_info(&path),
+        _ => Err("Not a recording".into()),
+    }
+}
+
+/// Cuts a recording down to `start_ms`..`end_ms`, either into a new file next
+/// to it ("…_trim") or in place.
+pub fn trim<R: Runtime>(
+    app: &AppHandle<R>,
+    file_name: &str,
+    start_ms: u64,
+    end_ms: u64,
+    replace: bool,
+) -> Result<CaptureItem, String> {
+    let src = capture_path(app, file_name)?;
+    let kind = kind_of(file_name).ok_or("Not a recording")?;
+    let (stem, ext) = file_name.rsplit_once('.').ok_or("Bad file name")?;
+    let dir = captures_dir(app)?;
+    let target = if replace {
+        src.clone()
+    } else {
+        let mut n = 1;
+        loop {
+            let name = if n == 1 { format!("{stem}_trim.{ext}") } else { format!("{stem}_trim{n}.{ext}") };
+            let p = dir.join(&name);
+            if !p.exists() {
+                break p;
+            }
+            n += 1;
+        }
+    };
+    let tmp = dir.join(format!(".{stem}.trimming.{ext}"));
+    let result = match kind {
+        "video" => crate::trim::trim_mp4(&src, &tmp, start_ms, end_ms),
+        "gif" => crate::trim::trim_gif(&src, &tmp, start_ms, end_ms),
+        _ => Err("Not a recording".into()),
+    };
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if replace {
+        // Windows will not rename over an existing file.
+        std::fs::remove_file(&target).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.to_string()
+        })?;
+    }
+    std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+
+    let name = target.file_name().ok_or("Bad path")?.to_string_lossy().into_owned();
+    let (width, height) = meta_dir(app)
+        .ok()
+        .and_then(|d| {
+            let meta = std::fs::read_to_string(d.join(format!("{file_name}.meta.json"))).ok()?;
+            if !replace {
+                let _ = std::fs::write(d.join(format!("{name}.meta.json")), &meta);
+            }
+            serde_json::from_str::<VideoMeta>(&meta).ok()
+        })
+        .map(|m| (m.width, m.height))
+        .unwrap_or((0, 0));
+    Ok(CaptureItem {
+        kind: kind.into(),
+        file_name: name,
+        path: target.to_string_lossy().into_owned(),
+        width,
+        height,
+        created_ms: chrono::Local::now().timestamp_millis() as u64,
+    })
+}
+
 /// Resolves a library file name to its path, refusing anything outside the folder.
 pub fn capture_path<R: Runtime>(app: &AppHandle<R>, file_name: &str) -> Result<PathBuf, String> {
     if file_name.is_empty()

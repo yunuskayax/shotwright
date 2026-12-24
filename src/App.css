@@ -814,3 +814,130 @@ kbd {
   box-shadow: 0 18px 50px var(--shadow);
   background: #000;
 }
+
+/* Trimming */
+.btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.video-stage.with-trim video,
+.video-stage.with-trim img {
+  max-height: calc(100vh - 56px - 56px - 112px);
+}
+
+.trim-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+}
+
+.trim-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trim-row.actions {
+  gap: 8px;
+}
+
+.trim-time {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.trim-hint {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trim-track {
+  position: relative;
+  flex: 1;
+  height: 40px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--surface-2, rgba(127, 127, 127, 0.14)), var(--surface, rgba(127, 127, 127, 0.08)));
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.trim-cuts i {
+  position: absolute;
+  bottom: 4px;
+  width: 1px;
+  height: 8px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+
+.trim-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.trim-snap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--accent) 35%, transparent) 4px 8px);
+  pointer-events: none;
+}
+
+.trim-sel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.trim-handle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 12px;
+  margin-left: -6px;
+  border-radius: 4px;
+  background: var(--accent);
+  cursor: ew-resize;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.trim-handle::after {
+  content: "";
+  position: absolute;
+  inset: 12px 5px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.trim-head {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.editor.video-view {
+  grid-template-rows: 56px minmax(0, 1fr) auto;
+}

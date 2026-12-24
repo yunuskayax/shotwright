@@ -94,6 +94,10 @@ function App() {
           setView({ kind: view.from });
           refresh();
         }}
+        onOpen={(item) => {
+          setView({ ...view, item });
+          refresh();
+        }}
       />
     );
   }

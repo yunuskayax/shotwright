@@ -10,6 +10,12 @@ export type CaptureItem = {
 };
 
 /** URL of a saved capture (as edited). */
+/** Length of a recording and the times a cut can start at. */
+export interface MediaInfo {
+  durationMs: number;
+  cutPointsMs: number[];
+}
+
 export const captureUrl = (item: CaptureItem) =>
   convertFileSrc(`capture/${item.fileName}`, "shot") + `?v=${item.createdMs}`;
 
@@ -28,6 +34,9 @@ export const api = {
   version: () => invoke<string>("app_version"),
   startCapture: (mode: CaptureMode = "region") => invoke<void>("start_capture", { mode }),
   list: () => invoke<CaptureItem[]>("list_captures"),
+  mediaInfo: (fileName: string) => invoke<MediaInfo>("media_info", { fileName }),
+  trimVideo: (fileName: string, startMs: number, endMs: number, replace: boolean) =>
+    invoke<CaptureItem>("trim_video", { fileName, startMs, endMs, replace }),
   open: (fileName: string) => invoke<void>("open_capture", { fileName }),
   reveal: (fileName: string) => invoke<void>("reveal_capture", { fileName }),
   copy: (fileName: string) => invoke<void>("copy_capture", { fileName }),

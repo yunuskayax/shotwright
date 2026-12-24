@@ -3,6 +3,7 @@
 mod audio;
 pub mod capture;
 mod recorder;
+mod trim;
 mod settings;
 mod tray;
 
@@ -103,6 +104,26 @@ fn cancel_capture(app: AppHandle) {
 }
 
 /// Saved captures, newest first.
+#[tauri::command]
+async fn media_info(app: AppHandle, file_name: String) -> Result<trim::MediaInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || capture::media_info(&app, &file_name))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn trim_video(
+    app: AppHandle,
+    file_name: String,
+    start_ms: u64,
+    end_ms: u64,
+    replace: bool,
+) -> Result<CaptureItem, String> {
+    tauri::async_runtime::spawn_blocking(move || capture::trim(&app, &file_name, start_ms, end_ms, replace))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn list_captures(app: AppHandle) -> Result<Vec<CaptureItem>, String> {
     capture::list(&app, 500)
@@ -404,6 +425,8 @@ pub fn run() {
             recorder_cancel,
             cancel_capture,
             list_captures,
+            media_info,
+            trim_video,
             open_capture,
             reveal_capture,
             open_captures_folder,

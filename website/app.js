@@ -27,7 +27,7 @@
     "f.capture.t": "Alan ya da pencere, piksel hassasiyetinde",
     "f.capture.d": "Bir alanı sürükleyerek seç ya da bir pencereye tıkla. Seçerken ekran donar; büyüteç, kılavuz çizgiler ve canlı boyut gösterilir. Birden çok monitörde ve ölçeklemede doğru çalışır.",
     "f.video.t": "Ekran kaydı",
-    "f.video.d": "Bir alanı ya da pencereyi sistem sesi ve mikrofonla MP4 olarak ya da GIF olarak kaydet. İstediğin an duraklat ve devam et.",
+    "f.video.d": "Bir alanı ya da pencereyi sistem sesi ve mikrofonla MP4 olarak ya da GIF olarak kaydet. İstediğin an duraklat ve devam et, sonra baştan ve sondan kaliteyi bozmadan kırp.",
     "f.editor.t": "Gerçek bir düzenleyici",
     "f.editor.d": "Ok, dikdörtgen, elips, çizgi, kalem, vurgulayıcı, metin ve kırpma. Her şeyi taşı, boyutlandır, rengini değiştir, geri al.",
     "f.bubbles.t": "Konuşma balonları ve adımlar",

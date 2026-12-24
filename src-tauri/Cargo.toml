@@ -1,6 +1,6 @@
 [package]
 name = "shotwright"
-version = "0.4.1"
+version = "0.5.0"
 description = "Open-source screenshot & annotation tool"
 authors = ["Yunus Kaya"]
 license = "MIT"
@@ -38,6 +38,7 @@ tauri-plugin-single-instance = "2.5.5"
 sys-locale = "0.3.2"
 cpal = "0.18"
 gif = "0.14"
+mp4 = "0.14"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

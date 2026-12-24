@@ -18,6 +18,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - record an area or a window to **MP4** (H.264, with system sound and/or microphone) or **GIF**
   - pause, resume, stop or discard from a small control bar; a frame shows what is being recorded
   - the bar and the frame never show up in the recording
+  - **trim** the start and end of a recording without re-encoding (no quality loss), as a new file or in place
   - uses Windows Graphics Capture and Media Foundation, so nothing extra has to be installed
 - The capture is **copied to the clipboard** and **saved as PNG** in `Pictures/Shotwright`, then opens in the editor
 - **Editor:** arrow, rectangle, ellipse, line, pen, highlighter, text, speech bubbles, numbered steps, blur/pixelate and crop
@@ -69,7 +70,7 @@ Windows is the first target; macOS and Linux will follow.
 
 1. **Capture + editor:** ~~region capture, window capture, hotkeys, tray icon, copy and save, annotation editor~~ ✓
 2. **Library:** history, tags, search, drag and drop
-3. **Video:** ~~screen recording with audio, MP4/GIF export~~ ✓, trimming
+3. **Video:** ~~screen recording with audio, MP4/GIF export~~ ✓, ~~trimming~~ ✓
 4. **Advanced:** scrolling capture, OCR, styles, upload targets
 5. **Distribution:** signed installers, auto-update, winget and Scoop packages
 
