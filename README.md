@@ -4,7 +4,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
 
 **Website:** [shotwright.dev](https://shotwright.dev)
 
-> **Status:** early development. Screenshots, the editor, screen recording, settings and auto-update work.
+> **Status:** early development. Screenshots, scrolling capture, text grabbing (OCR), the editor, screen recording with trimming, settings and auto-update work.
 
 ## What works today
 
@@ -15,6 +15,7 @@ An open-source, Snagit-like desktop app for taking screenshots, marking them up 
   - <kbd>Enter</kbd> captures the whole monitor, <kbd>Esc</kbd> or right-click cancels
 - **Window capture** with <kbd>Shift</kbd>+<kbd>PrtSc</kbd>: the window under the pointer is highlighted, click to take it
 - **Scrolling capture** from the home page or the tray: select an area (or click a window) and Shotwright scrolls it and joins the pictures into one tall image; sticky headers are kept once, <kbd>Esc</kbd> stops early
+- **Grab text (OCR)** with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>PrtSc</kbd>: select an area and its text goes to the clipboard, from any app, picture or video; uses the OCR built into Windows, in the languages of your Windows profile (Turkish included)
 - **Screen recording** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>PrtSc</kbd> (press again to stop)
   - record an area or a window to **MP4** (H.264, with system sound and/or microphone) or **GIF**
   - pause, resume, stop or discard from a small control bar; a frame shows what is being recorded

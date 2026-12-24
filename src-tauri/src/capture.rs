@@ -46,6 +46,8 @@ pub enum Mode {
     Video,
     /// Pick an area or a window to scroll through and capture whole.
     Scroll,
+    /// Pick an area and copy the text in it (OCR).
+    Text,
 }
 
 impl Mode {
@@ -55,6 +57,7 @@ impl Mode {
             Mode::Window => "window",
             Mode::Video => "video",
             Mode::Scroll => "scroll",
+            Mode::Text => "text",
         }
     }
 }
@@ -126,6 +129,13 @@ struct Session {
 struct CaptureEvent<'a> {
     item: &'a CaptureItem,
     open_editor: bool,
+}
+
+/// Sent to the main window with the text read from an area.
+#[derive(Clone, Serialize)]
+struct TextEvent {
+    text: String,
+    error: Option<String>,
 }
 
 /// A capture saved to disk, as shown in the library.
@@ -287,6 +297,23 @@ pub fn finish<R: Runtime>(
             show_main_if(app, session.main_was_visible);
             return Err(e);
         }
+        return Ok(None);
+    }
+
+    if session.mode == Mode::Text {
+        let cropped = imageops::crop_imm(img, x, y, width, height).to_image();
+        let result = crate::ocr::recognize(&cropped);
+        if let Ok(text) = &result {
+            if !text.is_empty() {
+                let _ = app.clipboard().write_text(text.clone());
+            }
+        }
+        let event = match result {
+            Ok(text) => TextEvent { text, error: None },
+            Err(e) => TextEvent { text: String::new(), error: Some(e) },
+        };
+        let _ = app.emit("text-captured", event);
+        show_main_if(app, true);
         return Ok(None);
     }
 

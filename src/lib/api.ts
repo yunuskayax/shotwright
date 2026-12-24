@@ -28,7 +28,7 @@ export type Asset = { id: string; width: number; height: number };
 
 export const assetUrl = (id: string) => convertFileSrc(`asset/${id}`, "shot");
 
-export type CaptureMode = "region" | "window" | "video" | "scroll";
+export type CaptureMode = "region" | "window" | "video" | "scroll" | "text";
 
 export const api = {
   version: () => invoke<string>("app_version"),
@@ -37,6 +37,7 @@ export const api = {
   mediaInfo: (fileName: string) => invoke<MediaInfo>("media_info", { fileName }),
   trimVideo: (fileName: string, startMs: number, endMs: number, replace: boolean) =>
     invoke<CaptureItem>("trim_video", { fileName, startMs, endMs, replace }),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
   open: (fileName: string) => invoke<void>("open_capture", { fileName }),
   reveal: (fileName: string) => invoke<void>("reveal_capture", { fileName }),
   copy: (fileName: string) => invoke<void>("copy_capture", { fileName }),

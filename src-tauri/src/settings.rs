@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, Runtime};
 pub const DEFAULT_REGION_HOTKEY: &str = "CommandOrControl+PrintScreen";
 pub const DEFAULT_WINDOW_HOTKEY: &str = "Shift+PrintScreen";
 pub const DEFAULT_VIDEO_HOTKEY: &str = "CommandOrControl+Shift+PrintScreen";
+pub const DEFAULT_TEXT_HOTKEY: &str = "CommandOrControl+Alt+PrintScreen";
 
 /// What happens after a capture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +49,8 @@ pub struct Settings {
     pub window_hotkey: String,
     /// Global shortcut to start (and stop) a recording; empty turns it off.
     pub video_hotkey: String,
+    /// Reads the text in an area (OCR); empty when turned off.
+    pub text_hotkey: String,
     pub video_format: crate::recorder::VideoFormat,
     pub video_fps: u32,
     pub record_system_audio: bool,
@@ -77,6 +80,7 @@ impl Default for Settings {
             region_hotkey: DEFAULT_REGION_HOTKEY.into(),
             window_hotkey: DEFAULT_WINDOW_HOTKEY.into(),
             video_hotkey: DEFAULT_VIDEO_HOTKEY.into(),
+            text_hotkey: DEFAULT_TEXT_HOTKEY.into(),
             video_format: crate::recorder::VideoFormat::Mp4,
             video_fps: 30,
             record_system_audio: true,

@@ -8,6 +8,7 @@ import { checkForUpdate, useUpdate } from "../lib/updater";
 export const DEFAULT_HOTKEY = "CommandOrControl+PrintScreen";
 export const DEFAULT_WINDOW_HOTKEY = "Shift+PrintScreen";
 export const DEFAULT_VIDEO_HOTKEY = "CommandOrControl+Shift+PrintScreen";
+export const DEFAULT_TEXT_HOTKEY = "CommandOrControl+Alt+PrintScreen";
 
 /** Shortcut as people read it: `Ctrl + PrtSc`. */
 export function formatHotkey(accel: string) {
@@ -225,6 +226,26 @@ export default function SettingsPage({ notify }: { notify: (m: string) => void }
                   className="icon-btn"
                   title={t("set.hotkeyReset")}
                   onClick={() => change({ windowHotkey: DEFAULT_WINDOW_HOTKEY })}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="row">
+            <span>{t("set.textHotkey")}</span>
+            <div className="row-actions">
+              <HotkeyRecorder value={settings.textHotkey} onChange={(textHotkey) => change({ textHotkey })} />
+              {settings.textHotkey && (
+                <button className="btn ghost" onClick={() => change({ textHotkey: "" })}>
+                  {t("set.off")}
+                </button>
+              )}
+              {settings.textHotkey !== DEFAULT_TEXT_HOTKEY && (
+                <button
+                  className="icon-btn"
+                  title={t("set.hotkeyReset")}
+                  onClick={() => change({ textHotkey: DEFAULT_TEXT_HOTKEY })}
                 >
                   <RotateCcw size={16} />
                 </button>

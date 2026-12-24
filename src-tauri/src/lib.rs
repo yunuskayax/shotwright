@@ -3,6 +3,9 @@
 mod audio;
 pub mod capture;
 mod recorder;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod ocr;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod scroll;
 mod trim;
 mod settings;
@@ -126,6 +129,12 @@ async fn trim_video(
 }
 
 #[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().write_text(text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn list_captures(app: AppHandle) -> Result<Vec<CaptureItem>, String> {
     capture::list(&app, 500)
 }
@@ -230,9 +239,10 @@ fn set_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> 
     }
     let hotkeys_changed = new.region_hotkey != old.region_hotkey
         || new.window_hotkey != old.window_hotkey
-        || new.video_hotkey != old.video_hotkey;
+        || new.video_hotkey != old.video_hotkey
+        || new.text_hotkey != old.text_hotkey;
     if hotkeys_changed {
-        let keys = [&new.region_hotkey, &new.window_hotkey, &new.video_hotkey];
+        let keys = [&new.region_hotkey, &new.window_hotkey, &new.video_hotkey, &new.text_hotkey];
         for (i, a) in keys.iter().enumerate() {
             for b in &keys[i + 1..] {
                 if !a.is_empty() && !b.is_empty() && same_shortcut(a, b) {
@@ -328,6 +338,9 @@ fn register_hotkeys(app: &AppHandle, s: &Settings) -> Result<(), String> {
     }
     if !s.video_hotkey.trim().is_empty() {
         wanted.push((s.video_hotkey.as_str(), Mode::Video));
+    }
+    if !s.text_hotkey.trim().is_empty() {
+        wanted.push((s.text_hotkey.as_str(), Mode::Text));
     }
     let mut parsed = Vec::new();
     for (accel, mode) in wanted {
@@ -427,6 +440,7 @@ pub fn run() {
             cancel_capture,
             list_captures,
             media_info,
+            copy_text,
             trim_video,
             open_capture,
             reveal_capture,
@@ -470,6 +484,20 @@ mod tests {
             crate::settings::DEFAULT_REGION_HOTKEY,
             crate::settings::DEFAULT_VIDEO_HOTKEY
         ));
+        let text: Result<tauri_plugin_global_shortcut::Shortcut, _> =
+            crate::settings::DEFAULT_TEXT_HOTKEY.parse();
+        assert!(text.is_ok());
+        let all = [
+            crate::settings::DEFAULT_REGION_HOTKEY,
+            crate::settings::DEFAULT_WINDOW_HOTKEY,
+            crate::settings::DEFAULT_VIDEO_HOTKEY,
+            crate::settings::DEFAULT_TEXT_HOTKEY,
+        ];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert!(!super::same_shortcut(a, b), "{a} = {b}");
+            }
+        }
     }
 
     #[test]

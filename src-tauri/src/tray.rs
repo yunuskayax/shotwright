@@ -15,6 +15,7 @@ struct Labels {
     capture_window: &'static str,
     record: &'static str,
     scroll: &'static str,
+    text: &'static str,
     open: &'static str,
     settings: &'static str,
     quit: &'static str,
@@ -33,6 +34,7 @@ fn labels(app: &AppHandle) -> Labels {
             capture_window: "Pencere yakala",
             record: "Ekranı kaydet",
             scroll: "Kaydırmalı yakala",
+            text: "Metni kopyala (OCR)",
             open: "Shotwright'ı aç",
             settings: "Ayarlar",
             quit: "Çıkış",
@@ -43,6 +45,7 @@ fn labels(app: &AppHandle) -> Labels {
             capture_window: "Capture window",
             record: "Record screen",
             scroll: "Scrolling capture",
+            text: "Grab text (OCR)",
             open: "Open Shotwright",
             settings: "Settings",
             quit: "Quit",
@@ -59,12 +62,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let window_key = (!window_key.is_empty()).then_some(window_key);
     let video_key = pretty(&s.video_hotkey);
     let video_key = (!video_key.is_empty()).then_some(video_key);
+    let text_key = pretty(&s.text_hotkey);
+    let text_key = (!text_key.is_empty()).then_some(text_key);
     Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "capture", l.capture, true, Some(region_key.as_str()))?,
             &MenuItem::with_id(app, "capture-window", l.capture_window, true, window_key.as_deref())?,
             &MenuItem::with_id(app, "scroll", l.scroll, true, None::<&str>)?,
+            &MenuItem::with_id(app, "text", l.text, true, text_key.as_deref())?,
             &MenuItem::with_id(app, "record", l.record, true, video_key.as_deref())?,
             &MenuItem::with_id(app, "open", l.open, true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
@@ -85,6 +91,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "capture-window" => crate::trigger_capture(app, crate::capture::Mode::Window),
             "record" => crate::trigger_capture(app, crate::capture::Mode::Video),
             "scroll" => crate::trigger_capture(app, crate::capture::Mode::Scroll),
+            "text" => crate::trigger_capture(app, crate::capture::Mode::Text),
             "open" => crate::show_main(app, None),
             "settings" => crate::show_main(app, Some("settings")),
             "quit" => app.exit(0),

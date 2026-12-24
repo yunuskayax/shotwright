@@ -13,6 +13,7 @@ export type Settings = {
   windowHotkey: string;
   /** Starts and stops a recording; empty when turned off. */
   videoHotkey: string;
+  textHotkey: string;
   videoFormat: "mp4" | "gif";
   videoFps: number;
   recordSystemAudio: boolean;

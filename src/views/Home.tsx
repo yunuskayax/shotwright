@@ -1,8 +1,8 @@
-import { AppWindow, ArrowDownToLine, Copy, FolderOpen, ImagePlus, Pencil, Play, Scan, Video } from "lucide-react";
+import { AppWindow, ArrowDownToLine, ScanText, Copy, FolderOpen, ImagePlus, Pencil, Play, Scan, Video } from "lucide-react";
 import { api, captureUrl, CaptureItem, CaptureMode, formatTime } from "../lib/api";
 import { useT, withNodes } from "../lib/i18n";
 import { resolvedLanguage, useAppState } from "../lib/settings";
-import { DEFAULT_HOTKEY, DEFAULT_VIDEO_HOTKEY, DEFAULT_WINDOW_HOTKEY } from "./Settings";
+import { DEFAULT_HOTKEY, DEFAULT_TEXT_HOTKEY, DEFAULT_VIDEO_HOTKEY, DEFAULT_WINDOW_HOTKEY } from "./Settings";
 
 type Props = {
   items: CaptureItem[];
@@ -42,6 +42,7 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
   const hotkey = app.settings?.regionHotkey ?? DEFAULT_HOTKEY;
   const windowHotkey = app.settings ? app.settings.windowHotkey : DEFAULT_WINDOW_HOTKEY;
   const videoHotkey = app.settings ? app.settings.videoHotkey : DEFAULT_VIDEO_HOTKEY;
+  const textHotkey = app.settings ? app.settings.textHotkey : DEFAULT_TEXT_HOTKEY;
   const shown = compact ? items.slice(0, RECENT) : items;
 
   const copy = async (item: CaptureItem) => {
@@ -101,6 +102,18 @@ export default function Home({ items, compact, onCapture, onEdit, onShowAll, not
               </span>
               <span className="card-title">{t("home.scroll")}</span>
               <span className="card-hint">{t("home.scrollHint")}</span>
+            </button>
+            <button className="capture-card" onClick={() => onCapture("text")}>
+              <span className="card-icon">
+                <ScanText size={20} />
+              </span>
+              <span className="card-title">{t("home.text")}</span>
+              <span className="card-hint">{t("home.textHint")}</span>
+              {textHotkey && (
+                <span className="card-key">
+                  <Keys accel={textHotkey} />
+                </span>
+              )}
             </button>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import TextResult from "./views/TextResult";
 import Overlay from "./overlay/Overlay";
 import RecorderBar, { RecFrame } from "./recorder/RecorderBar";
 import { initSettings } from "./lib/settings";
@@ -16,7 +17,10 @@ const page = hash.startsWith("#/overlay") ? (
 ) : hash.startsWith("#/rec-frame") ? (
   <RecFrame />
 ) : (
-  <App />
+  <>
+    <App />
+    <TextResult />
+  </>
 );
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
